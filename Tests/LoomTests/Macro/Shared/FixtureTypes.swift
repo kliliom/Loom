@@ -1,0 +1,1 @@
+../../Support/FixtureTypes.swift
