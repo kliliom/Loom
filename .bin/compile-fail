@@ -1,0 +1,199 @@
+#! /bin/bash
+
+# Check that each file in Tests/CompileFail produces the diagnostic it promises.
+#
+# The directory belongs to no SwiftPM target, so the package build never compiles it. Each
+# fixture is one Swift file that starts with one of
+#   // expect-error: <text>     the file must fail to compile, and an error must contain <text>
+#   // expect-warning: <text>   the file must compile, and a warning must contain <text>
+#   // expect-success           the file must compile with no warning at all (a positive control)
+# A fixture may start with several expect-error or expect-warning lines; each must be met.
+# Every fixture is type-checked on its own against the built Loom module, with the LoomMacros
+# plugin loaded, so macro diagnostics and errors inside expansions are the real compiler's.
+# A fixture whose output says the type checker gave up ("reasonable time") fails whatever it
+# expects (03-query-dsl.md §11).
+#
+# Usage: .bin/compile-fail [fixture.swift ...]
+#   LOOM_COMPILE_FAIL_SCRATCH   SwiftPM scratch path to build in (default: .build)
+# Exit codes: 0 = clean, 1 = fixture failures, 2 = infrastructure failure
+
+set -eu
+
+# Set working directory to the repository root
+cd "${0%/*}/.."
+
+BUILD_PATH="${LOOM_COMPILE_FAIL_SCRATCH:-.build}"
+
+swift build --scratch-path "$BUILD_PATH"
+
+BIN_PATH="$(swift build --scratch-path "$BUILD_PATH" --show-bin-path)"
+
+# The native build system puts modules in "$BIN_PATH/Modules" (a single .swiftmodule file);
+# SwiftBuild (the default from Swift 6.4) puts them directly in "$BIN_PATH" (a .swiftmodule
+# directory). Test for existence, not a directory, so both layouts resolve.
+MODULES="$BIN_PATH/Modules"
+if [ ! -e "$MODULES/Loom.swiftmodule" ]; then
+    MODULES="$BIN_PATH"
+fi
+
+# The macro plugin is a host executable; the two build systems name it differently.
+PLUGIN=""
+for candidate in "$BIN_PATH/LoomMacros" "$BIN_PATH/LoomMacros-tool"; do
+    if [ -x "$candidate" ] && [ ! -d "$candidate" ]; then
+        PLUGIN="$candidate"
+        break
+    fi
+done
+
+# LoomCore's C shim module is found through its module map: beside this package while
+# LoomCore is a path dependency, in the checkouts once it is a versioned one.
+SHIMS=""
+for candidate in "../LoomCore/Sources/LoomCoreShims/include" \
+    "$BUILD_PATH/checkouts/LoomCore/Sources/LoomCoreShims/include"; do
+    if [ -d "$candidate" ]; then
+        SHIMS="$candidate"
+        break
+    fi
+done
+
+TRIPLE_BASE="$(swift -print-target-info | sed -n 's/.*"unversionedTriple": *"\([^"]*\)".*/\1/p' | head -n 1)"
+MACOS_MIN="$(sed -n 's/.*\.macOS(\.v\([0-9][0-9]*\)).*/\1/p' Package.swift)"
+
+if [ -z "$TRIPLE_BASE" ] || [ -z "$MACOS_MIN" ]; then
+    echo "compile-fail: fatal: could not derive target triple from the compiler and Package.swift"
+    exit 2
+fi
+if [ ! -e "$MODULES/Loom.swiftmodule" ] || [ ! -e "$MODULES/LoomCore.swiftmodule" ]; then
+    echo "compile-fail: fatal: no Loom and LoomCore modules in $MODULES"
+    exit 2
+fi
+if [ -z "$PLUGIN" ]; then
+    echo "compile-fail: fatal: no LoomMacros plugin executable in $BIN_PATH"
+    exit 2
+fi
+if [ -z "$SHIMS" ]; then
+    echo "compile-fail: fatal: could not find LoomCore's LoomCoreShims/include directory"
+    exit 2
+fi
+
+TARGET="${TRIPLE_BASE}${MACOS_MIN}.0"
+SCRATCH="$BUILD_PATH/compile-fail"
+
+rm -rf "$SCRATCH"
+mkdir -p "$SCRATCH"
+
+if [ "$#" -gt 0 ]; then
+    fixtures=("$@")
+else
+    fixtures=(Tests/CompileFail/*.swift)
+fi
+
+failures=0
+count=0
+controls=0
+
+for fixture in "${fixtures[@]}"; do
+    [ -e "$fixture" ] || continue
+    count=$((count + 1))
+
+    # The expectations are the comment lines at the top of the file, up to the first line
+    # that is not one.
+    kind=""
+    expected=()
+    while IFS= read -r line; do
+        case "$line" in
+            "// expect-error: "*)
+                this="error"
+                expected+=("${line#// expect-error: }")
+                ;;
+            "// expect-warning: "*)
+                this="warning"
+                expected+=("${line#// expect-warning: }")
+                ;;
+            "// expect-success")
+                this="success"
+                ;;
+            *)
+                break
+                ;;
+        esac
+        if [ -n "$kind" ] && [ "$kind" != "$this" ]; then
+            kind="mixed"
+            break
+        fi
+        kind="$this"
+    done < "$fixture"
+
+    if [ -z "$kind" ] || [ "$kind" = "mixed" ]; then
+        echo "$fixture:1: must start with '// expect-error: <text>' lines, '// expect-warning: <text>' lines or '// expect-success'"
+        failures=$((failures + 1))
+        continue
+    fi
+
+    extra=()
+    if [ "$kind" = "success" ]; then
+        controls=$((controls + 1))
+        extra=(-warnings-as-errors)
+    fi
+
+    log="$SCRATCH/$(basename "$fixture" .swift).log"
+    status=0
+    xcrun swiftc -typecheck -parse-as-library -swift-version 6 \
+        -target "$TARGET" \
+        -I "$MODULES" \
+        -I "$SHIMS" \
+        -load-plugin-executable "$PLUGIN#LoomMacros" \
+        -module-cache-path "$SCRATCH/module-cache" \
+        ${extra[@]+"${extra[@]}"} \
+        "$fixture" > "$log" 2>&1 || status=$?
+
+    failed=0
+    if grep -qF -- "reasonable time" "$log"; then
+        echo "$fixture:1: the type checker gave up ('reasonable time') (see $log)"
+        failed=1
+    elif [ "$kind" = "success" ]; then
+        # Not "the log is empty": on exit the plugin process sometimes writes a line of its
+        # own ("Internal Error: DecodingError.dataCorrupted ... unexpected end of file") when
+        # the compiler closes the connection. It is no diagnostic and the compile succeeds.
+        if [ "$status" -ne 0 ] || grep -qE -- ": (warning|error): " "$log"; then
+            echo "$fixture:1: expected a compile without errors or warnings (see $log)"
+            failed=1
+        fi
+    else
+        # The text has to appear in a diagnostic of the expected kind; the compiler may put
+        # words of its own between the two.
+        for text in "${expected[@]}"; do
+            if ! grep -F -- "$text" "$log" | grep -qF -- "$kind: "; then
+                echo "$fixture:1: expected $kind not reported: $text (see $log)"
+                failed=1
+            fi
+        done
+        if [ "$kind" = "error" ] && [ "$status" -eq 0 ]; then
+            echo "$fixture:1: expected the compile to fail, and it succeeded (see $log)"
+            failed=1
+        elif [ "$kind" = "warning" ] && [ "$status" -ne 0 ]; then
+            echo "$fixture:1: expected the compile to succeed with a warning, and it failed (see $log)"
+            failed=1
+        fi
+    fi
+    failures=$((failures + failed))
+done
+
+if [ "$count" -eq 0 ]; then
+    echo "compile-fail: fatal: no fixtures found"
+    exit 2
+fi
+
+if [ "$failures" -ne 0 ]; then
+    echo "compile-fail: $failures of $count fixtures failed"
+    exit 1
+fi
+
+# Without a control that compiles, a broken search path would make every fixture "fail as
+# expected".
+if [ "$#" -eq 0 ] && [ "$controls" -eq 0 ]; then
+    echo "compile-fail: fatal: no '// expect-success' control among the fixtures"
+    exit 2
+fi
+
+echo "compile-fail: OK ($count fixtures, $controls of them positive controls)"
