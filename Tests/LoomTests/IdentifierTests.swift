@@ -218,7 +218,7 @@ import Testing
 }
 
 /// `CompositeIDTests` (`02-identifiers.md` §11) as far as the generated statements go;
-/// `find(ids:)` and `delete(ids:)` are Phase 3.
+/// `find(ids:)` and `delete(ids:)` are in `IdentifierWriteTests` (`Tests/LoomDatabaseTests`).
 @DatabaseActor
 @Suite struct CompositeIDTests {
   @Test func insertFindUpdateDeleteByCompositeID() async throws {
@@ -347,7 +347,7 @@ import Testing
     let db = try await TestDatabase.open([Node.self])
     let root = try await TestDatabase.insert(Node.Draft(parentID: nil, name: "root"), on: db)
     try await TestDatabase.insert(Node.Draft(parentID: root.id, name: "child"), on: db)
-    // Deleting a node that has children is refused (the raw error; mapping is Phase 3).
+    // Deleting a node that has children is refused (the raw error; the mapped one is in `IdentifierWriteTests`).
     let error = await TestDatabase.error { _ = try await TestDatabase.delete(Node.self, id: root.id, on: db) }
     #expect((error as? LoomError)?.sqlite == .constraint)
   }
@@ -427,7 +427,7 @@ import Testing
     let error = await TestDatabase.error {
       _ = try await TestDatabase.delete(File.self, id: rows.files[0].id, on: db)
     }
-    // The raw LoomCore error; `.foreignKeyViolation` is the mapping of Phase 3.
+    // The raw LoomCore error; `IdentifierWriteTests.restrictBlocksParentDelete` has `.foreignKeyViolation`.
     #expect((error as? LoomError)?.sqlite == .constraint)
     #expect((error as? LoomError)?.sqliteExtended == .constraintTrigger)
     #expect(try await TestDatabase.delete(User.self, id: rows.users[1].id, on: db))

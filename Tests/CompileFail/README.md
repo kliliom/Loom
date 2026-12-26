@@ -1,6 +1,6 @@
 # Compile-fail fixtures
 
-Programs that must not compile, and two that must. They pin what the type system and the macros
+Programs that must not compile, and a few that must. They pin what the type system and the macros
 refuse: the `CompileFailTests` entries of the test plans in `Specs/` (`03-query-dsl.md` §11 describes
 the mechanism; `01`, `02`, `04`, `05` and `06` list further cases).
 
@@ -49,5 +49,15 @@ met. After them, a comment says which spec entry the fixture pins and why the pr
 - `MacroDiagnostic_*.swift` check that a diagnostic of the macros reaches the compiler's output with
   its message. The complete set of macro diagnostics, with positions and fix-its, is in
   `Tests/LoomMacrosTests`.
-- A case that needs an API of a later phase (`Query`, `find`, the write methods, repositories) is added
-  with that phase. Do not approximate it with a stand-in.
+- `Message_*.swift` are the message fixtures of `03-query-dsl.md` §6.9 rule 45: a mistake inside a
+  closure of a chain written as one expression, which must be reported with the message of the
+  mistake. Keep the chain one expression and quote the message, not `error:`.
+- `Repository_*.swift` are the `CompileFailTests` entries of `06-repositories.md` §11: what a
+  repository does not have for its entity, and what the `Sendable` and `database` rules of §4 refuse.
+  `Control_Repository.swift` is their positive control, and `Control_LiveOnAnotherActor.swift` that of
+  `LiveDynamicMemberOnAnotherActor.swift` (`08-live-objects.md` §6.7 rule 26).
+- The compiler expands the member role of a macro when it needs the members. With `-typecheck` it
+  never does for an enum nobody uses, so a fixture for a diagnostic of that role on an enum refers to
+  a member (`MacroDiagnostic_RepositoryOnEnum.swift`).
+- A case that needs an API of a later phase is added with that phase. Do not approximate it with a
+  stand-in.

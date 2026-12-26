@@ -36,3 +36,8 @@ struct LoomError {}
 actor DatabaseActor {
   static let shared = DatabaseActor()
 }
+struct Repository {}
+struct IdentifiedRepository {}
+struct WritableRepository {}
+struct WritableIdentifiedRepository {}
+struct ObservableRepository {}

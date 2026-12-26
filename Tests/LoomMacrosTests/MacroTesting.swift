@@ -9,8 +9,10 @@ import XCTest
 @testable import LoomMacros
 
 /// The macros as the compiler sees them. `equatable: false` stands for a type that states
-/// `Equatable` itself: the compiler then leaves the protocol out of `conformingTo:`.
-func loomMacros(equatable: Bool = true) -> [String: MacroSpec] {
+/// `Equatable` itself: the compiler then leaves the protocol out of `conformingTo:`. `repository: false`
+/// stands in the same way for a type that states `Repository` itself. A capability protocol in the
+/// inheritance clause (`WritableIdentifiedRepository`) does not: Swift 6.4 still passes `Repository`.
+func loomMacros(equatable: Bool = true, repository: Bool = true) -> [String: MacroSpec] {
   let equatableConformance: [TypeSyntax] = equatable ? ["Equatable"] : []
   let table: [TypeSyntax] = ["Record", "TableRecord", "Identified", "IdentifiedTableRecord"]
   let view: [TypeSyntax] = ["Record", "ViewRecord", "Identified"]
@@ -22,6 +24,7 @@ func loomMacros(equatable: Bool = true) -> [String: MacroSpec] {
     "Relation": MacroSpec(type: RelationMacro.self),
     "Index": MacroSpec(type: IndexMacro.self),
     "Unique": MacroSpec(type: IndexMacro.self),
+    "Repository": MacroSpec(type: RepositoryMacro.self, conformances: repository ? ["Repository"] : []),
   ]
 }
 
@@ -31,6 +34,7 @@ func assertExpansion(
   _ expanded: String,
   diagnostics: [DiagnosticSpec] = [],
   equatable: Bool = true,
+  repository: Bool = true,
   applyFixIts: [String]? = nil,
   fixedSource: String? = nil,
   file: StaticString = #filePath,
@@ -40,7 +44,7 @@ func assertExpansion(
     source,
     expandedSource: expanded,
     diagnostics: diagnostics,
-    macroSpecs: loomMacros(equatable: equatable),
+    macroSpecs: loomMacros(equatable: equatable, repository: repository),
     applyFixIts: applyFixIts,
     fixedSource: fixedSource,
     indentationWidth: .spaces(2),
