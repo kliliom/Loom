@@ -1,0 +1,225 @@
+@Tutorial(time: 30) {
+  @Intro(title: "Observing and live objects") {
+    Turn the file catalogue of the first tutorial into an app that follows its data. You put the queries behind a repository, consume a query's results as an asynchronous sequence, show them in a SwiftUI list with `@Fetch`, and build a detail view on a live object that is refreshed after every commit that changes its row.
+  }
+
+  @Section(title: "Put the queries behind a repository") {
+    @ContentAndMedia {
+      A repository is a type that works on one model against one database. The `@Repository` macro adds the stored `database`, `init(database:)` and the ``Repository`` conformance; the methods come from protocol extensions that are constrained on the model. A repository of a table with a primary key therefore has `find`, `insert`, `update` and `delete`, and a repository of a view has none of the writes.
+
+      Your own methods start from `all()`, a query over every row of the model that is bound to the repository's database.
+    }
+
+    @Steps {
+      @Step {
+        Start from the models of the first tutorial.
+
+        @Code(name: "Models.swift", file: ob-01-models.swift)
+      }
+
+      @Step {
+        Move opening the database into a function of its own. The migrator's `seed` closure runs once, in the transaction that creates the schema of a new database, so every catalogue starts with the same rows.
+
+        @Code(name: "CatalogueDatabase.swift", file: ob-02-database.swift)
+      }
+
+      @Step {
+        Declare the repository with one query of its own. A repository is a `final class` or a struct, and it is `Sendable`, so it can be passed between tasks and actors.
+
+        @Code(name: "UserFileRepository.swift", file: ob-03-repository.swift)
+      }
+
+      @Step {
+        Use the repository from the entry point. `count()` comes from the extension every repository has, `large(minSize:)` is the method declared in the class, and the rows it returns have their relationships loaded.
+
+        @Code(name: "CatalogueApp.swift", file: ob-04-main.swift)
+      }
+    }
+  }
+
+  @Section(title: "Observe a query") {
+    @ContentAndMedia {
+      ``ValueObservation`` is an `AsyncSequence` of fetch results. Its first element is the current result. After that Loom runs the fetch again whenever a transaction commits a change to a table the fetch read, and delivers the new result. A commit that touches other tables runs nothing, and a rollback delivers nothing.
+
+      Rows of a model are `Equatable`, so a refetch that returns the same rows as the last element is not delivered. The sequence ends when the consuming task is cancelled or the database is closed.
+    }
+
+    @Steps {
+      @Step {
+        Add an observing counterpart of `large(minSize:)`. `observe(_:)` takes any query over the repository's model; nothing is registered until the sequence is iterated.
+
+        @Code(name: "UserFileRepository.swift", file: ob-05-observe-query.swift, previousFile: ob-03-repository.swift)
+      }
+
+      @Step {
+        Consume the sequence in a task. The loop prints the current result first and ends, without an error, when `db.close()` ends the observation.
+
+        @Code(name: "CatalogueApp.swift", file: ob-06-consume.swift, previousFile: ob-04-main.swift)
+      }
+
+      @Step {
+        Write while the task is listening. Growing the small entry brings it into the result, and deleting it takes it out again. The pauses are only there so that this command-line run prints every state: a consumer that is slower than the writes receives the latest result and skips the ones in between.
+
+        @Code(name: "CatalogueApp.swift", file: ob-07-writes.swift, previousFile: ob-06-consume.swift)
+      }
+
+      @Step {
+        Observe a single row by its key. `observe(_:)` with an identifier delivers the row with its relationships, and `nil` while no row has the key.
+
+        @Code(name: "CatalogueApp.swift", file: ob-08-observe-row.swift, previousFile: ob-07-writes.swift)
+      }
+    }
+  }
+
+  @Section(title: "Show a list with @Fetch") {
+    @ContentAndMedia {
+      In SwiftUI the same observation is a property wrapper. ``Fetch`` takes a query that is not bound to a database, such as `UserFile.all()`, binds it to the database in the environment, and republishes the rows into the view after every relevant commit.
+
+      The database reaches the views through the view modifier `loomDatabase(_:)`. The modifier accepts `nil`: while the environment has no database, `@Fetch` reports `.loading` and subscribes as soon as one appears, so the root view can render before `open` has returned.
+    }
+
+    @Steps {
+      @Step {
+        Declare the list. The wrapped value is `[UserFile]`, empty while loading, and each row carries its `file`, because an observed query loads relationships as `fetch()` does. A change to the `file` table refreshes the list too.
+
+        @Code(name: "FileListView.swift", file: ob-09-list.swift)
+      }
+
+      @Step {
+        Replace the command-line entry point with a SwiftUI app. It opens the catalogue in a task and injects the database, which is `nil` until then.
+
+        @Code(name: "CatalogueApp.swift", file: ob-10-app.swift, previousFile: ob-08-observe-row.swift)
+      }
+
+      @Step {
+        Show the state of the subscription. The projected value `$files` is a ``FetchState``: `.loading` until the first rows arrive, then `.loaded`, or `.failed` with the error that ended the observation, in which case `files` keeps the last rows.
+
+        @Code(name: "FileListView.swift", file: ob-11-list-state.swift, previousFile: ob-09-list.swift)
+      }
+    }
+  }
+
+  @Section(title: "Show one row with a live object") {
+    @ContentAndMedia {
+      A ``Live`` object holds the latest snapshot of one row and is refreshed after every commit that affects the row or its relationships. It is an `@Observable` class on the main actor: a view that reads `entry.size` is redrawn when a refresh changes the row, and a refresh that finds the row unchanged redraws nothing.
+
+      A database hands out one live object per key. Two views that ask for the same entry share the object, and it stays registered for as long as something holds it. There are no setters: a live object is changed by writing to the database.
+    }
+
+    @Steps {
+      @Step {
+        Build the detail view. ``Database/live(_:id:)`` reads the row and returns its live object, or `nil` when no row has the key and no object is registered for it. Properties of the model are read straight from the object, and `isDeleted` becomes `true` when a commit deletes the row; the object then keeps the last snapshot.
+
+        @Code(name: "FileDetailView.swift", file: ob-12-detail.swift)
+      }
+
+      @Step {
+        Link the list to the detail view. The link carries the entry's identifier, which is `Hashable` and `Sendable`.
+
+        @Code(name: "FileListView.swift", file: ob-13-list-navigation.swift, previousFile: ob-11-list-state.swift)
+      }
+    }
+  }
+
+  @Section(title: "Write from the user interface") {
+    @ContentAndMedia {
+      Views do not need to tell each other about a change. A write goes to the database, and the commit refreshes every `@Fetch` and every live object that reads the changed tables.
+
+      The write methods are `async` and safe to call from the main actor; the work runs on the database's actor.
+    }
+
+    @Steps {
+      @Step {
+        Add a button to the detail view. A live object knows its database, so the view writes through `entry.database`. The closure of `update` runs on the caller's actor, which is why it may read main-actor state. When the update has committed, the object is refreshed and the form shows the new count and total.
+
+        @Code(name: "FileDetailView.swift", file: ob-14-detail-writes.swift, previousFile: ob-12-detail.swift)
+      }
+
+      @Step {
+        Add and delete entries from the list. `add()` inserts a file and its entry in one transaction; `delete(_:)` goes through the repository. Neither touches `files`: the commits refresh the list. Deleting an entry that still has attributes fails with a foreign-key violation, which the view shows.
+
+        @Code(name: "FileListView.swift", file: ob-15-list-writes.swift, previousFile: ob-13-list-navigation.swift)
+      }
+    }
+  }
+
+  @Assessments {
+    @MultipleChoice {
+      A task iterates `repository.observeLarge(minSize: 1024)`. Another task commits an insert into `"user"`. What does the loop receive?
+
+      @Choice(isCorrect: true) {
+        Nothing. The query does not read `"user"`, so no fetch runs.
+
+        @Justification(reaction: "Correct!") {
+          An observation is refetched only after a commit that changes a table its fetch read: here `"user_file"` and, through the relationships, `"file"` and `"attributes"`.
+        }
+      }
+      @Choice(isCorrect: false) {
+        The same rows again, because every commit delivers an element.
+
+        @Justification(reaction: "Try again.") {
+          Commits outside the observed tables run no fetch, and equal rows are not delivered twice.
+        }
+      }
+      @Choice(isCorrect: false) {
+        An error, because another task wrote to the database.
+
+        @Justification(reaction: "Try again.") {
+          Writes from other tasks are what an observation is for. It ends with an error only when its fetch throws.
+        }
+      }
+    }
+
+    @MultipleChoice {
+      How does a view change the `count` of the entry behind a `Live<UserFile>`?
+
+      @Choice(isCorrect: true) {
+        It writes to the database, for example `entry.database.update(entry.id) { $0.count = .set(3) }`.
+
+        @Justification(reaction: "Correct!") {
+          Live objects are read-only. The commit refreshes the object and every view that reads it.
+        }
+      }
+      @Choice(isCorrect: false) {
+        It assigns `entry.count = 3`, and the object saves the change.
+
+        @Justification(reaction: "Try again.") {
+          A live object has no setters and never writes.
+        }
+      }
+      @Choice(isCorrect: false) {
+        It changes a copy of `entry.value` and waits for the next refresh.
+
+        @Justification(reaction: "Try again.") {
+          `value` is a snapshot. Changing a copy changes nothing in the database.
+        }
+      }
+    }
+
+    @MultipleChoice {
+      A view declares `@Fetch(UserFile.all()) var files`, and the environment has no database yet. What happens?
+
+      @Choice(isCorrect: true) {
+        `files` is empty, `$files` is `.loading`, and the wrapper subscribes when a database appears.
+
+        @Justification(reaction: "Correct!") {
+          That is why the app can pass `nil` to `loomDatabase(_:)` while the database is being opened.
+        }
+      }
+      @Choice(isCorrect: false) {
+        The view traps, because the query is not bound to a database.
+
+        @Justification(reaction: "Try again.") {
+          `@Fetch` expects an unbound query and binds it to the environment's database itself.
+        }
+      }
+      @Choice(isCorrect: false) {
+        `$files` is `.failed` with `LoomORMError.unboundQuery`.
+
+        @Justification(reaction: "Try again.") {
+          A missing database is the loading state, not a failure.
+        }
+      }
+    }
+  }
+}

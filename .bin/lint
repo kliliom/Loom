@@ -1,0 +1,10 @@
+#! /bin/bash
+
+set -e
+
+# Set working directory to the repository root
+cd "${0%/*}/.."
+
+# The tutorial step files of the DocC catalog are linted with everything else.
+swift format lint --strict --parallel --recursive Sources Tests Package.swift .bin/doc-check.swift \
+  .bin/doc-check-example.swift .bin/generate-joined-queries.swift

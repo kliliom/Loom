@@ -1,0 +1,29 @@
+@Tutorials(name: "Loom") {
+  @Intro(title: "Build with Loom") {
+    Walkthroughs that build one small app, a file catalogue, from its first model to a schema that has changed three times. Start with the first tutorial to learn models, writes and queries; the second adds repositories, observation and SwiftUI; the third covers migrations and how to test them.
+  }
+
+  @Chapter(name: "Getting started") {
+    Declare models with `@Table`, open a database that creates its own schema, and insert, query, update and delete rows.
+
+    @Image(source: "chapter-getting-started", alt: "Artwork for the Getting started chapter.")
+
+    @TutorialReference(tutorial: "doc:GettingStarted")
+  }
+
+  @Chapter(name: "Observing and live objects") {
+    Put queries behind a repository, follow their results as an asynchronous sequence, and drive SwiftUI views with `@Fetch` and live objects.
+
+    @Image(source: "chapter-observing-and-live-objects", alt: "Artwork for the Observing and live objects chapter.")
+
+    @TutorialReference(tutorial: "doc:ObservingAndLiveObjects")
+  }
+
+  @Chapter(name: "Evolving the schema") {
+    Change the models of a shipped app with named migrations, let DEBUG validation find a migration you forgot, and test the migrations against a fresh install.
+
+    @Image(source: "chapter-evolving-the-schema", alt: "Artwork for the Evolving the schema chapter.")
+
+    @TutorialReference(tutorial: "doc:EvolvingTheSchema")
+  }
+}

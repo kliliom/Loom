@@ -1,0 +1,227 @@
+@Tutorial(time: 25) {
+  @Intro(title: "Getting started with Loom") {
+    Build a small file catalogue: users, files, the entries that say which user holds which file, and free-form attributes on those entries. You declare the models, let Loom create the tables, and then insert, read, query, update and delete rows. By the end you have a command-line app that exercises the core of the API.
+  }
+
+  @Section(title: "Declare the models") {
+    @ContentAndMedia {
+      A model is a struct with the `@Table` attribute. Its stored properties are the columns; the table and column names are the snake_case forms of the Swift names, so `UserFile.userID` is the column `"user_id"` of the table `"user_file"`.
+
+      The primary key is declared in two lines: `typealias RawID` names the stored type and `var id: ID` is the column. The macro generates `ID`, an ``EntityID`` that belongs to its model, so the key of a `User` cannot be passed where the key of a `File` is expected.
+    }
+
+    @Steps {
+      @Step {
+        Create a Swift package for a command-line tool and add Loom to its dependencies. Loom re-exports LoomCore, so `import Loom` is the only import the code needs.
+
+        @Code(name: "Package.swift", file: gs-01-package.swift)
+      }
+
+      @Step {
+        Declare the first two models. An `Int` key is the table's rowid (`"id" INTEGER PRIMARY KEY`) and SQLite assigns it on insert; a `UUID` key is stored as a 16-byte `BLOB` and Loom generates it.
+
+        @Code(name: "Models.swift", file: gs-02-models.swift)
+      }
+
+      @Step {
+        Add the entry that connects a user with a file. A property whose type is another model's `ID` is a foreign key: Loom renders `REFERENCES "user" ("id") ON DELETE RESTRICT ON UPDATE CASCADE` for `userID` and creates an index on the column. The computed property `total` is not a column.
+
+        @Code(name: "Models.swift", file: gs-03-foreign-keys.swift, previousFile: gs-02-models.swift)
+      }
+
+      @Step {
+        Add the attributes of an entry. `Attributes` refers to `UserFile` before that type is declared; the order of the declarations does not matter.
+
+        @Code(name: "Models.swift", file: gs-04-attributes.swift, previousFile: gs-03-foreign-keys.swift)
+      }
+    }
+  }
+
+  @Section(title: "Open the database and insert rows") {
+    @ContentAndMedia {
+      A ``Schema`` lists the models, a ``Migrator`` brings a database to that schema, and a ``DatabaseConfiguration`` carries the migrator to `open`. On a database without tables the migrator creates every table and index of the schema in one transaction, in foreign-key order. The tables are `STRICT`, so SQLite rejects a value of the wrong type.
+
+      The configuration's other settings have safe defaults: write-ahead logging, foreign-key enforcement on, a five-second busy timeout.
+
+      Rows are inserted as drafts. A model's `Draft` has every column except those the database or Loom can fill in, and `insert` returns the row as it was stored.
+    }
+
+    @Steps {
+      @Step {
+        Open an in-memory database with a migrator. The tutorial uses a database in memory so that every run starts empty; ``Database/open(url:configuration:)`` takes the same configuration for a file.
+
+        @Code(name: "Catalogue.swift", file: gs-05-open.swift)
+      }
+
+      @Step {
+        Insert a user and two files. `User.Draft` has no `id` argument because SQLite assigns the rowid; `File.Draft` generates a `UUID` unless you pass one. The returned rows carry their keys.
+
+        @Code(name: "Catalogue.swift", file: gs-06-insert.swift, previousFile: gs-05-open.swift)
+      }
+
+      @Step {
+        Insert rows that belong together inside ``Database/write(_:)``. The block is one `BEGIN IMMEDIATE` transaction: if any statement in it throws, everything it wrote is rolled back. `insert(contentsOf:)` inserts a list of drafts and returns their rows in order.
+
+        @Code(name: "Catalogue.swift", file: gs-07-write.swift, previousFile: gs-06-insert.swift)
+      }
+    }
+  }
+
+  @Section(title: "Read rows") {
+    @ContentAndMedia {
+      Reads by primary key go through `find`, `require` and `exists`. Everything else is a query: `db.from(Model.self)` followed by clauses. A query is a value and nothing is executed until `fetch()`, `fetchOne()` or `fetchCount()` is awaited.
+
+      The closures of `where`, `join` and `select` receive the model's columns, and operators on them build SQL expressions. Every value in an expression is bound as a parameter, never written into the SQL text.
+    }
+
+    @Steps {
+      @Step {
+        Read by key. `find` returns `nil` when no row has the key, `require` throws ``LoomORMError/notFound(entity:id:)`` instead, and `exists` asks without decoding a row. A key is built from its raw value with `ID(rawValue:)`.
+
+        @Code(name: "Catalogue.swift", file: gs-08-find.swift, previousFile: gs-07-write.swift)
+      }
+
+      @Step {
+        Filter and sort. `$0.userID == ada.id` compares a column with a key of the same model; comparing it with a `File.ID` does not compile. The statement Loom runs is `SELECT … FROM "user_file" WHERE … ORDER BY "user_file"."size" DESC` with two bound values.
+
+        @Code(name: "Catalogue.swift", file: gs-09-where.swift, previousFile: gs-08-find.swift)
+      }
+
+      @Step {
+        Select columns instead of whole rows. With `select` the result is an array of the columns' values, here `[(Int, Int)]`, and only those columns are read.
+
+        @Code(name: "Catalogue.swift", file: gs-10-select.swift, previousFile: gs-09-where.swift)
+      }
+
+      @Step {
+        Join another table. After `join`, the closures of later clauses take one parameter per table in join order: `$0` is `UserFile`, `$1` is `File`. The closure form of `select` can pick columns from both.
+
+        @Code(name: "Catalogue.swift", file: gs-11-join.swift, previousFile: gs-10-select.swift)
+      }
+    }
+  }
+
+  @Section(title: "Load related rows") {
+    @ContentAndMedia {
+      A property that holds another model, or an array of one, is a relationship. It is not a column and it does not change the table. Loom finds the foreign key that connects the two models from their declarations: `file: File?` goes through `fileID`, and `attributes: [Attributes]` through `Attributes.userFileID`.
+
+      Relationships are filled when whole rows are read: by `fetch`, `fetchOne`, `find` and `require`. Loom reads the related rows with one `IN` query per relationship, not one per row, and loads one level: the `File` inside a `UserFile` would have its own relationships empty.
+    }
+
+    @Steps {
+      @Step {
+        Add the two relationships to `UserFile`. A to-one relationship is declared optional and a to-many relationship as an array.
+
+        @Code(name: "Models.swift", file: gs-12-relationships.swift, previousFile: gs-04-attributes.swift)
+      }
+
+      @Step {
+        Fetch the entries and read the related rows. No join is written: the query reads `"user_file"`, then the files and the attributes of the rows it found, all in one transaction. Projections made with `select` and the rows returned by `insert` and `update` do not load relationships.
+
+        @Code(name: "Catalogue.swift", file: gs-13-fetch-relationships.swift, previousFile: gs-11-join.swift)
+      }
+    }
+  }
+
+  @Section(title: "Update and delete rows") {
+    @ContentAndMedia {
+      A model's `Patch` has one field per column, and every field starts as "leave the column alone". `update(_:_:)` creates a patch, passes it to your closure, and writes only the columns the closure set. It returns the row after the update and throws ``LoomORMError/notFound(entity:id:)`` when no row has the key.
+
+      Deleting never cascades unless the schema says so. The foreign keys of this catalogue are declared with the default `ON DELETE RESTRICT`, so SQLite refuses to delete a row that other rows still refer to.
+    }
+
+    @Steps {
+      @Step {
+        Change one column of an entry. The statement is `UPDATE "user_file" SET "size" = ? WHERE "user_file"."id" = ?` followed by a `RETURNING` clause; `count` and the other columns are not written.
+
+        @Code(name: "Catalogue.swift", file: gs-14-update.swift, previousFile: gs-13-fetch-relationships.swift)
+      }
+
+      @Step {
+        Delete an entry. The first attempt fails with ``LoomORMError/foreignKeyViolation(message:)`` because the entry has attributes. Delete those first, with a query's `delete()`, and the entry in the same transaction.
+
+        @Code(name: "Catalogue.swift", file: gs-15-delete.swift, previousFile: gs-14-update.swift)
+      }
+    }
+  }
+
+  @Assessments {
+    @MultipleChoice {
+      A model declares `var fileID: File.ID`. What does Loom create for that property?
+
+      @Choice(isCorrect: true) {
+        A column `"file_id"` with a foreign key to `"file"."id"` and an index on the column.
+
+        @Justification(reaction: "Correct!") {
+          A property typed with another model's `ID` is a foreign key, `ON DELETE RESTRICT ON UPDATE CASCADE` by default, and foreign-key columns are indexed.
+        }
+      }
+      @Choice(isCorrect: false) {
+        A plain column `"file_id"`; the foreign key has to be added with `@Column(references:)`.
+
+        @Justification(reaction: "Try again.") {
+          The typed identifier is enough. `@Column` is only needed to change what Loom infers.
+        }
+      }
+      @Choice(isCorrect: false) {
+        A relationship that loads the `File` on every fetch.
+
+        @Justification(reaction: "Try again.") {
+          The relationship is the separate property `var file: File?`. The identifier property is the column.
+        }
+      }
+    }
+
+    @MultipleChoice {
+      When does `db.from(UserFile.self).where { $0.size > 1024 }` run a statement?
+
+      @Choice(isCorrect: true) {
+        When `fetch()`, `fetchOne()` or `fetchCount()` is awaited on it.
+
+        @Justification(reaction: "Correct!") {
+          A query is a value. Building it touches no database; execution is explicit and asynchronous.
+        }
+      }
+      @Choice(isCorrect: false) {
+        As soon as `where` is called.
+
+        @Justification(reaction: "Try again.") {
+          `where` returns a new query value. Nothing runs until the query is fetched.
+        }
+      }
+      @Choice(isCorrect: false) {
+        The first time an element of the result is read.
+
+        @Justification(reaction: "Try again.") {
+          There is no lazy result. `fetch()` returns a complete array of rows.
+        }
+      }
+    }
+
+    @MultipleChoice {
+      Which call returns a `UserFile` whose `file` and `attributes` are loaded?
+
+      @Choice(isCorrect: true) {
+        `db.find(UserFile.self, id: id)`
+
+        @Justification(reaction: "Correct!") {
+          Reads of whole rows (`find`, `require`, `fetch`, `fetchOne`) load relationships.
+        }
+      }
+      @Choice(isCorrect: false) {
+        `db.insert(UserFile.Draft(userID: user, fileID: file, size: 1, count: 1))`
+
+        @Justification(reaction: "Try again.") {
+          `insert` returns the row as the statement stored it. Its relationship properties are `nil` and `[]`.
+        }
+      }
+      @Choice(isCorrect: false) {
+        `db.update(id) { $0.size = .set(2048) }`
+
+        @Justification(reaction: "Try again.") {
+          `update` returns the updated row without loading relationships. Read it with `find` when you need them.
+        }
+      }
+    }
+  }
+}

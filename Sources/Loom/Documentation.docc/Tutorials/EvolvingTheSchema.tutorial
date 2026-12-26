@@ -1,0 +1,237 @@
+@Tutorial(time: 30) {
+  @Intro(title: "Evolving the schema") {
+    Take the file catalogue through four releases. The first ships without a migration. The later ones add a column with an index, a view, a constraint that needs a table rebuild, and one more column whose migration you forget at first. You finish with tests that prove a migrated database ends up with the schema of a fresh install.
+  }
+
+  @Section(title: "Ship version 1") {
+    @ContentAndMedia {
+      Loom has two ways to bring a database to the current schema. A database without tables gets the schema of the models directly: the migrator creates every table, index and view and records every migration as applied, without running one. A database that an earlier release created gets the migrations it has not seen, in order, each in its own transaction.
+
+      The first release therefore has no migration. Its `migrations` array is empty, and the list only ever grows: a migration that has shipped is never edited, renamed, reordered or removed.
+    }
+
+    @Steps {
+      @Step {
+        Start from the models of the first tutorial.
+
+        @Code(name: "Models.swift", file: ev-01-models.swift)
+      }
+
+      @Step {
+        Keep the migrator in one place, because the app and its tests will both need it, and open the database from a file.
+
+        @Code(name: "CatalogueDatabase.swift", file: ev-02-database.swift)
+      }
+
+      @Step {
+        Open the catalogue, add a few rows when it is empty, and print the schema with ``Schema/renderDDL()``. Run the app once: it creates `catalogue.sqlite` in the temporary directory, and later steps migrate that file. Keep the printed text. It is the schema of release 1, and the migration tests at the end of this tutorial start from it.
+
+        @Code(name: "Catalogue.swift", file: ev-03-main.swift)
+      }
+    }
+  }
+
+  @Section(title: "Add a column, an index and a view") {
+    @ContentAndMedia {
+      A change to a table is made twice: in the model, which describes the schema of a fresh install, and in a ``Migration``, which changes the databases that already exist. The body of a migration receives a ``MigrationContext`` and names tables and columns as strings. It cannot use the `@Table` types, because they describe the latest schema and the body has to keep working on the schema it was written for.
+
+      Views are different. The migrator compares every view of the ``Schema`` with the database after the last migration and replaces the ones whose definition differs, so a view needs no migration.
+    }
+
+    @Steps {
+      @Step {
+        Give `File` an optional media type and an index on it. The initial value `= nil` becomes the default of the argument in `File.Draft`, which otherwise requires every column, so the existing `File.Draft(path:)` keeps compiling; it does not add a `DEFAULT` to the column. `#Index` is written in the struct body, and the index is named `idx_file_media_type` after the table and the column.
+
+        @Code(name: "Models.swift", file: ev-04-media-type.swift, previousFile: ev-01-models.swift)
+      }
+
+      @Step {
+        Append the migration. `addColumn` adds a nullable column unless told otherwise, and the index gets the name the model renders. Run the app: the database of release 1 holds no record of `001-file-media-type`, so the migrator applies it and records it.
+
+        @Code(name: "CatalogueDatabase.swift", file: ev-05-add-column.swift, previousFile: ev-02-database.swift)
+      }
+
+      @Step {
+        Declare a view over the attribute keys. A `@View` model is read-only; its `definition` is the `SELECT` the migrator stores as `CREATE VIEW "v_custom_data" AS …`.
+
+        @Code(name: "Models.swift", file: ev-06-view.swift, previousFile: ev-04-media-type.swift)
+      }
+
+      @Step {
+        List the view in the schema. No migration is added: the next `open` finds the view missing and creates it.
+
+        @Code(name: "CatalogueDatabase.swift", file: ev-07-schema-view.swift, previousFile: ev-05-add-column.swift)
+      }
+
+      @Step {
+        Replace the schema printout with reads of the new column and of the view, and run the app again. The file that release 1 inserted has no media type.
+
+        @Code(name: "Catalogue.swift", file: ev-08-read-view.swift, previousFile: ev-03-main.swift)
+      }
+    }
+  }
+
+  @Section(title: "Rebuild a table") {
+    @ContentAndMedia {
+      SQLite's `ALTER TABLE` can add, rename and drop columns. It cannot change a column's type, nullability or default, add a `CHECK`, or change the primary key. Those changes need a rebuild: create the table again under a temporary name, copy the rows, drop the old table and rename the new one.
+
+      ``MigrationContext/rebuildTable(_:strict:withoutRowID:_:copying:)`` performs these steps. The builder describes the new table, and `copying` says where each new column gets its values: from an old column or from an SQL expression over the old row. The indexes and triggers of the old table are created again on the new one.
+    }
+
+    @Steps {
+      @Step {
+        Make the media type required, with a default. `@Column(default:)` renders `DEFAULT 'application/octet-stream'` in the table and gives the argument of `File.Draft` the same default. The compiler now warns about the `??` in `Catalogue.swift`; the last step of this section removes it.
+
+        @Code(name: "Models.swift", file: ev-09-required-column.swift, previousFile: ev-06-view.swift)
+      }
+
+      @Step {
+        Append the rebuild. The builder repeats the whole table as the model now renders it, including the default as SQL text, and `coalesce` replaces the `NULL`s of the old column while the rows are copied. The index `idx_file_media_type` is not mentioned: the rebuild creates it again.
+
+        @Code(name: "CatalogueDatabase.swift", file: ev-10-rebuild.swift, previousFile: ev-07-schema-view.swift)
+      }
+
+      @Step {
+        `mediaType` is no longer optional, so drop the fallback where it is printed. Run the app: the file of release 1 now reports the default.
+
+        @Code(name: "Catalogue.swift", file: ev-11-read-required.swift, previousFile: ev-08-read-view.swift)
+      }
+    }
+  }
+
+  @Section(title: "Catch a forgotten migration") {
+    @ContentAndMedia {
+      In DEBUG builds the migrator compares the database with the models at the end of every `open`: tables, columns, types, nullability, defaults, keys, foreign keys, indexes, checks and views. A difference that would break the generated statements makes `open` throw ``LoomORMError/schemaMismatch(_:)`` with the full list. A database that has more than the models describe, such as an extra table or column, is only logged.
+
+      The tables are also compared inside the last pending migration, before it commits. When the migrations of a run do not produce what the models describe, that migration is rolled back and `open` throws ``LoomORMError/migrationFailed(name:underlying:)`` with the mismatch as the underlying error. Release builds run neither check.
+    }
+
+    @Steps {
+      @Step {
+        Add a column to `UserFile`, again with `= nil` for the draft, and on purpose write no migration.
+
+        @Code(name: "Models.swift", file: ev-12-note.swift, previousFile: ev-09-required-column.swift)
+      }
+
+      @Step {
+        Print what validation finds instead of letting the error end the process. Run the app in a DEBUG build: no migration is pending, the comparison finds that `"user_file"` has no column `"note"`, and `open` throws. Without the check the app would open and fail later, in the first statement that names the column.
+
+        @Code(name: "Catalogue.swift", file: ev-13-catch-mismatch.swift, previousFile: ev-11-read-required.swift)
+      }
+
+      @Step {
+        Write the migration that was missing and run the app again. It opens, and the existing rows read `nil` for the new column.
+
+        @Code(name: "CatalogueDatabase.swift", file: ev-14-note-migration.swift, previousFile: ev-10-rebuild.swift)
+      }
+    }
+  }
+
+  @Section(title: "Test the migrations") {
+    @ContentAndMedia {
+      DEBUG validation checks the one database you happen to run on. The `LoomTesting` library checks the migrations themselves, in a test, without a file: `MigrationTesting` builds a database from the schema of release 1, applies migrations to it one by one, and compares the result with a fresh install.
+
+      The comparison of the test is stricter than validation at `open`. It also fails for anything the migrated database has and a fresh install has not, and it compares the names of indexes.
+    }
+
+    @Steps {
+      @Step {
+        Add a test target that depends on the app and on `LoomTesting`.
+
+        @Code(name: "Package.swift", file: ev-15-package.swift)
+      }
+
+      @Step {
+        Paste the schema of release 1 that the first section printed, and assert that replaying every migration on it gives the schema of a fresh install. The test fails with the list of differences when a migration and the models disagree, in either direction.
+
+        @Code(name: "MigrationTests.swift", file: ev-16-schema-test.swift)
+      }
+
+      @Step {
+        Test what a migration does to rows. `database(migrator:initialSchema:applying:)` returns an in-memory database in the state after the first migration; the test inserts rows in that schema with plain SQL, applies the rebuild with `applyNext(_:of:to:)`, and reads the column back.
+
+        @Code(name: "MigrationTests.swift", file: ev-17-data-test.swift, previousFile: ev-16-schema-test.swift)
+      }
+    }
+  }
+
+  @Assessments {
+    @MultipleChoice {
+      A new user installs release 4 of the catalogue. Which migrations run on their device?
+
+      @Choice(isCorrect: true) {
+        None. The migrator creates the current schema directly and records all three migrations as applied.
+
+        @Justification(reaction: "Correct!") {
+          Migration bodies run only on databases that an earlier release created. That is also why rows every installation needs belong in `seed`, not only in a migration.
+        }
+      }
+      @Choice(isCorrect: false) {
+        All three, in order, after the tables of release 1 have been created.
+
+        @Justification(reaction: "Try again.") {
+          Loom keeps no copy of the first schema. A fresh install is created from the models as they are now.
+        }
+      }
+      @Choice(isCorrect: false) {
+        Only the last one, because it is the newest.
+
+        @Justification(reaction: "Try again.") {
+          A fresh install runs no migration body at all.
+        }
+      }
+    }
+
+    @MultipleChoice {
+      You add a view to `Schema.views`. What else does an existing database need?
+
+      @Choice(isCorrect: true) {
+        Nothing. The migrator creates missing views and replaces changed ones after the last migration.
+
+        @Justification(reaction: "Correct!") {
+          Views are brought to their current definitions on every `open`, so they are never created in a migration.
+        }
+      }
+      @Choice(isCorrect: false) {
+        A migration that calls `createView` with the same SQL.
+
+        @Justification(reaction: "Try again.") {
+          `createView` is for views that `Schema` does not list.
+        }
+      }
+      @Choice(isCorrect: false) {
+        A table rebuild of every table the view reads.
+
+        @Justification(reaction: "Try again.") {
+          A view stores no rows and changes no table.
+        }
+      }
+    }
+
+    @MultipleChoice {
+      A model gains a property and no migration is written. What happens when a release build opens an existing database?
+
+      @Choice(isCorrect: true) {
+        `open` succeeds, and the first statement that names the new column fails.
+
+        @Justification(reaction: "Correct!") {
+          Schema validation runs in DEBUG builds only. Run the app on an existing database during development, and keep `assertMigratedSchemaMatchesFresh` in the test suite.
+        }
+      }
+      @Choice(isCorrect: false) {
+        `open` throws `LoomORMError.schemaMismatch`.
+
+        @Justification(reaction: "Try again.") {
+          That is what a DEBUG build does. Release builds skip the comparison.
+        }
+      }
+      @Choice(isCorrect: false) {
+        The migrator adds the column, because the model declares it.
+
+        @Justification(reaction: "Try again.") {
+          Loom never alters an existing table on its own. Every change to one is a migration you write.
+        }
+      }
+    }
+  }
+}

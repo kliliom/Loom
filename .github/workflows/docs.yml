@@ -1,0 +1,58 @@
+name: Deploy DocC to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Keyed per ref: a shared group would let any PR push cancel an in-flight gh-pages deploy
+# from main.
+concurrency:
+  group: docc-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-deploy:
+    runs-on: macos-26
+    env:
+      BUILDING_DOCC: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: sudo xcode-select -s /Applications/Xcode_26.4.1.app
+
+      - name: Resolve packages
+        run: swift package resolve
+
+      - name: Generate DocC
+        run: |
+          swift package \
+            --allow-writing-to-directory ./docs \
+            generate-documentation \
+            --target Loom \
+            --disable-indexing \
+            --transform-for-static-hosting \
+            --hosting-base-path Loom \
+            --warnings-as-errors \
+            --output-path ./docs
+
+      - name: Write root redirect
+        run: |
+          cat > ./docs/index.html <<'HTML'
+          <!DOCTYPE html>
+          <meta http-equiv="refresh" content="0; url=./documentation/loom/">
+          HTML
+
+      - name: Deploy to gh-pages
+        if: github.event_name != 'pull_request'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./docs
+          publish_branch: gh-pages
+          force_orphan: true

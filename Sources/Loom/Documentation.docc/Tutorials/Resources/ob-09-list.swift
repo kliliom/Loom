@@ -1,0 +1,15 @@
+import Loom
+import SwiftUI
+
+struct FileListView: View {
+  @Fetch(UserFile.all().order(\.size, .desc)) var files
+
+  var body: some View {
+    List {
+      ForEach(files) { entry in
+        LabeledContent(entry.file?.path ?? "Unknown file", value: "\(entry.total) bytes")
+      }
+    }
+    .navigationTitle("Files")
+  }
+}

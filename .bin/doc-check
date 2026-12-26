@@ -1,0 +1,104 @@
+#! /bin/bash
+
+# Check documentation for drift against the code:
+#   - llms.txt file paths must exist on disk
+#   - tutorial @Code chains must typecheck at every step
+#   - ```swift fences in doc comments and markdown must typecheck against the built modules,
+#     with the LoomMacros plugin loaded
+# A snippet may use the models of the running example (.bin/doc-check-example.swift) without
+# declaring them; see the head of .bin/doc-check.swift for the harness and the skip markers.
+#
+# Usage: .bin/doc-check [path ...]
+#   path                     check only the files whose path starts with one of these
+#   LOOM_DOC_CHECK_SCRATCH   directory for harnesses and logs (default: .build/doc-check)
+#   LOOM_DOC_CHECK_NO_BUILD  when set, skip `swift build` and use the modules already built
+# Exit codes: 0 = clean, 1 = documentation failures, 2 = infrastructure failure
+
+set -eu
+
+# Set working directory to the repository root
+cd "${0%/*}/.."
+
+# Build first so snippets are checked against the current sources
+if [ -z "${LOOM_DOC_CHECK_NO_BUILD:-}" ]; then
+    swift build
+fi
+
+BIN_PATH="$(swift build --show-bin-path)"
+
+# The native build system puts modules in "$BIN_PATH/Modules" (a single .swiftmodule file);
+# SwiftBuild (the default from Swift 6.4) puts them directly in "$BIN_PATH" (a .swiftmodule
+# directory). Test for existence, not a directory, so both layouts resolve.
+MODULES="$BIN_PATH/Modules"
+if [ ! -e "$MODULES/Loom.swiftmodule" ]; then
+    MODULES="$BIN_PATH"
+fi
+
+# The macro plugin is a host executable; the two build systems name it differently.
+PLUGIN=""
+for candidate in "$BIN_PATH/LoomMacros" "$BIN_PATH/LoomMacros-tool"; do
+    if [ -x "$candidate" ] && [ ! -d "$candidate" ]; then
+        PLUGIN="$candidate"
+        break
+    fi
+done
+
+# LoomCore's C shim module is found through its module map: beside this package while
+# LoomCore is a path dependency, in the checkouts once it is a versioned one.
+SHIMS=""
+for candidate in "../LoomCore/Sources/LoomCoreShims/include" \
+    ".build/checkouts/LoomCore/Sources/LoomCoreShims/include"; do
+    if [ -d "$candidate" ]; then
+        SHIMS="$candidate"
+        break
+    fi
+done
+
+# Unversioned host triple (e.g. arm64-apple-macosx) from the compiler itself — the bin path
+# layout differs between build systems.
+TRIPLE_BASE="$(swift -print-target-info | sed -n 's/.*"unversionedTriple": *"\([^"]*\)".*/\1/p' | head -n 1)"
+MACOS_MIN="$(sed -n 's/.*\.macOS(\.v\([0-9][0-9]*\)).*/\1/p' Package.swift)"
+
+if [ -z "$TRIPLE_BASE" ] || [ -z "$MACOS_MIN" ]; then
+    echo "doc-check: fatal: could not derive target triple from the compiler and Package.swift"
+    exit 2
+fi
+if [ ! -e "$MODULES/Loom.swiftmodule" ] || [ ! -e "$MODULES/LoomCore.swiftmodule" ]; then
+    echo "doc-check: fatal: no Loom and LoomCore modules in $MODULES"
+    exit 2
+fi
+if [ -z "$PLUGIN" ]; then
+    echo "doc-check: fatal: no LoomMacros plugin executable in $BIN_PATH"
+    exit 2
+fi
+if [ -z "$SHIMS" ]; then
+    echo "doc-check: fatal: could not find LoomCore's LoomCoreShims/include directory"
+    exit 2
+fi
+
+TARGET="${TRIPLE_BASE}${MACOS_MIN}.0"
+SCRATCH="${LOOM_DOC_CHECK_SCRATCH:-.build/doc-check}"
+
+rm -rf "$SCRATCH"
+mkdir -p "$SCRATCH/example"
+
+# The running example as a module of its own, so that a snippet's own types can shadow it.
+# `-enable-testing` lets the harness see its internal declarations.
+if ! xcrun swiftc -emit-module -parse-as-library -swift-version 6 -enable-testing \
+    -target "$TARGET" \
+    -I "$MODULES" \
+    -I "$SHIMS" \
+    -load-plugin-executable "$PLUGIN#LoomMacros" \
+    -module-cache-path "$SCRATCH/module-cache" \
+    -module-name LoomDocExample \
+    -emit-module-path "$SCRATCH/example/LoomDocExample.swiftmodule" \
+    .bin/doc-check-example.swift > "$SCRATCH/example/build.log" 2>&1; then
+    cat "$SCRATCH/example/build.log"
+    echo "doc-check: fatal: .bin/doc-check-example.swift does not compile"
+    exit 2
+fi
+
+exec xcrun swift .bin/doc-check.swift --modules "$MODULES" --target "$TARGET" --scratch "$SCRATCH" \
+    --plugin "$PLUGIN" --shims "$SHIMS" --example-modules "$SCRATCH/example" \
+    --platform "$(xcrun --show-sdk-platform-path)" \
+    --testing-plugins "$(dirname "$(dirname "$(xcrun -f swiftc)")")/lib/swift/host/plugins/testing" "$@"

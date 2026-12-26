@@ -1,0 +1,1204 @@
+# Loom
+
+> An ORM for Swift 6 on top of LoomCore (SQLite). Models are `Sendable` structs declared with `@Table` / `@View`; the macros generate typed ids, a `Columns` namespace, `Draft` and `Patch` types and static CRUD SQL. Queries are values built with a typed DSL (`db.from(UserFile.self).where { $0.size > 1024 }.fetch()`). Critical: every call that touches the database is `try await`; `Database.open(url:configuration:)` takes a required `DatabaseConfiguration`; `column == nil` renders `IS NULL`; relationships are eager, one level deep, and are not columns; no write result is discardable.
+
+Loom adds to LoomCore's `Database`: by-key reads (`find`, `require`, `exists`), writes that return the written row (`insert`, `update`, `upsert`, `delete`), a query builder with joins and projections, eager relationship loading, repositories, observation (`ValueObservation`, `@Fetch`), live objects (`Live<Entity>`), and a migrator with a log table, a fresh-install fast path and DEBUG schema validation. `Loom` re-exports `LoomCore`, so `import Loom` gives `Database`, `SQLStatement`, `Bindable`, `ColumnExpression`, `LoomError`, transactions and raw SQL as well. Everything runs on one connection per `Database`, serialised on the global `DatabaseActor`.
+
+**Important constraints:**
+- Everything Loom adds to `Database` that executes SQL is isolated to `DatabaseActor` and `async throws`: `find`, `require`, `exists`, `insert`, `insertIfAbsent`, `update`, `upsert`, `save`, `delete`, `fetch(_:as:)`, `read`, `write`. The terminal methods of a query (`fetch`, `fetchOne`, `fetchCount`, bulk `delete`, `update(_:to:)`) are `@DatabaseActor` too. Call them with `try await` from any isolation. Building a query (`db.from`, `T.all()`, `where`, `order`, `select`, `join`, …) is synchronous, `nonisolated` and touches no database; `db.observe(…)` is `nonisolated` and registers nothing until it is iterated.
+- `Database.open(url:configuration:)` and `Database.openInMemory(configuration:)` are Loom's entry points and are `async`. The configuration has no default argument: `try await Database.open(url: url)` without it is LoomCore's `open`, which returns a connection with SQLite's defaults (no WAL, foreign keys off, no migrator, nothing created). Pass `DatabaseConfiguration()` for the defaults, and set `configuration.migrator` in any app that declares `@Table` types; without a migrator Loom creates no table. In DEBUG builds the first ORM statement on a database opened without a configuration logs a warning.
+- `column == nil` / `column != nil` render `IS NULL` / `IS NOT NULL`. `column == optionalVariable` is SQL `=`, which matches nothing when the variable is `nil`; use `.is(_:)` / `.isNot(_:)` for null-safe equality. The named comparisons (`.eq`, `.neq`, …) do not accept the `nil` literal; use `.isNull()` / `.isNotNull()`.
+- The type checker's budget: at most five comparisons written with operators (`==`, `!=`, `<`, `>`, `<=`, `>=`) in one closure; each further one multiplies the time to type-check the closure by about four. For longer predicates split a conjunction over several `where` calls (they fold with `AND`), or use the named methods `.eq`, `.neq`, `.lt`, `.gt`, `.lte`, `.gte` (joined with `.and` / `.or` or with `&&` / `||`), which cost linear time at any length. `.and` / `.or` between operator comparisons do not help; it is the comparisons that must be named.
+- Typed ids: `typealias RawID = UUID` plus `var id: ID` generates `typealias ID = EntityID<Self, UUID>`. `User.ID` and `File.ID` do not compare, in Swift or in a query. Build an id from a raw value with `User.ID(rawValue: 7)`. An `Int`-backed `EntityID` is also an integer literal (`let id: User.ID = 7`, `User.ID(7)`); an `Int32`- or `Int64`-backed one is not, and for those `ID(7)` with a literal does not compile either (Swift reads `T(literal)` as a literal of type `T`): write `ID(rawValue: 7)`. `UserFile.ID()` makes a new random id for a `UUID` key. A column compares with an id value, never with a raw value: `$0.userID == user.id` compiles, `$0.userID == 7` and `$0.userID == someInt` do not.
+- A key whose type is written `Int`, `Int32` or `Int64` (through `RawID`, or a bare `var id: Int`) is a rowid alias: `Draft.id` is optional, defaults to `nil`, and SQLite assigns it. Every other key (`UUID`, `String`, another record's `ID`, a composite key) is bound from the draft; a `UUID` key defaults to a new `UUID()` in the `Draft` initialiser.
+- A `Draft` initialiser has a default argument only where the schema or the property supplies one (`@Column(default:)`, an initial value, a generated key). An optional column without one still takes its argument: `Entry.Draft(note: nil, score: nil)`. The version column and `insert: false` columns are not parameters.
+- Relationships are properties, not columns: `var file: File?` next to a `fileID: File.ID` column is a to-one, a bare `var attributes: [Attributes]` is a to-many resolved through the child's foreign key. They are loaded eagerly, one level deep, by `fetch` and `find` (the nested records' own relationships stay `nil` / `[]`). They have no entry in `Columns`, `Draft` or `Patch`, cannot appear in `where`, `order` or `select`, and are never written by a parent write. An array that is a JSON column needs `@Column`: `@Column var tags: [String]`. A to-one property must be optional and `var`.
+- The row a write returns (`insert`, `update`, `upsert`) has its relationship properties empty (`nil` / `[]`). Call `find` to get the loaded row.
+- Inserts take a `Draft` (`db.insert(UserFile.Draft(…))`); partial updates take a `Patch` whose members are `Field<T>`: assign `.set(value)`, never the bare value. `Field` has no `nil` literal: `.set(nil)` writes `NULL` to an optional column and `.unset` leaves the column alone. A `Patch` has no member for key columns, the version column or `update: false` columns.
+- No write is discardable. `insert`, `update`, `upsert`, `save` return the row, `delete(_:id:)` returns `Bool`, bulk `delete` / `update` and `delete(_:ids:)` return a count. Write `_ = try await db.delete(row)` when the result is not needed.
+- Bulk `update` and `delete` exist on an unjoined, unprojected `Query<T, T>` of a table only. They throw `LoomORMError.unsupported` without a `where` unless `allRows: true` is passed, on a query with `order`, `limit`, `offset`, `group`, `having` or `distinct`, and when an assignment names a primary-key column.
+- At most four joins: `Query` → `Query2` → … → `Query5`. A fifth `join` does not exist. After a join every closure takes one parameter per table (`$0`, `$1`, …); key-path forms (`select(\.size)`, `order(\.size)`) address the first table only. A left-joined table's columns are optional in later clauses, and its record is `Optional` in `selectAll()`.
+- Aggregates: `$0.size.sum()` over a non-optional column is `Int?`. Over an optional or left-joined column the value type is doubly optional (`Int??`), so `$1.size.sum() > 10` does not compile; write `$1.size.sum().gt(10)` or `$1.size.ifNull(0).sum() > 10`. Plain comparisons of a left-joined column (`$1.size > 10`) compile. Arithmetic needs a non-optional operand: `$0.count.ifNull(0) + 1`. Mixed integer types do not compare; convert the Swift value.
+- A query from `db.from(T.self)` is bound to its database; `T.all()` is unbound and needs `fetch(on: db)`, else it throws `LoomORMError.unboundQuery`. Inside a repository use `all()`, which is bound.
+- Migration bodies receive a `MigrationContext`, not a `Database`: they cannot use `@Table` types, `db.insert` or the query DSL, because the models describe the current schema and the body runs against an older one. Use the DSL (`createTable`, `alterTable`, `rebuildTable`, …) and `execute(_:)` with SQL. `Migrator.seed` runs on fresh installs only and does get a `Database`. Migrations are append-only: never rename, reorder, edit or remove one that shipped. A fresh install creates the current schema directly and runs no migration body.
+- Change tracking (SQLite's update, commit and rollback hooks and the authorizer) is installed lazily, with the first observation that is iterated or the first live object, and stays until `close()`. While it is installed `DELETE FROM t` without `WHERE` deletes row by row. A database that observes nothing pays nothing.
+- Do not iterate a `ValueObservation` inside `read {}`, `write {}` or `transaction {}` of the same database: `next()` throws `LoomORMError.unsupported`. A `Task {}` created inside the scope counts as inside it. The fetch closure of `db.observe { … }` must only read.
+- `Live<Entity>` is `@MainActor`, and so are `db.live(…)` and the repository's `live(…)`. Off the main actor read `await live.value.size`; the dynamic-member form (`live.size`) compiles on the main actor only. Live objects have no setters: write through the database and the commit refreshes them.
+- `WITHOUT ROWID` tables (`@Table(withoutRowID: true)`) are not seen by SQLite's update hook: observations and live objects on them do not refresh by themselves. Call `db.notifyChanges(in:)` after writing to one.
+- In a file that imports Foundation the bare name `Expression` is ambiguous with `Foundation.Expression` (macOS 15 / iOS 18 SDKs). Write `SQLExpression`: `some SQLExpression<Bool>`.
+- `Loom` does not re-export Foundation. A file whose models use `UUID`, `Date`, `Data` or `URL` imports Foundation itself.
+- `@Table` / `@View` apply to a non-generic `struct` declared at file scope or nested in a type, never inside a function body. The macros generate the memberwise initialiser; do not declare one with the same parameters. Model names `ID`, `Live`, `Columns`, `Draft`, `Patch` and `OwningRecord` and the table name `excluded` are refused. `#if` inside a model is refused. Property wrappers on columns are refused; use `@Column(as:)`.
+- `@Column`'s labelled arguments must be written in declaration order: name, `formerly`, `as`, `primaryKey`, `autoincrement`, `unique`, `index`, `default`, `version`, `references`, `onDelete`, `onUpdate`, `insert`, `update`. Macro arguments must be literals.
+- Views are read-only: a `@View` type has no `Draft`, no `Patch` and no write method, and loads no relationships. `@View("name")` requires `static let definition: ViewDefinition`.
+- `db.fetch(_:as:)` (raw SQL) opens no statement-cache scope; wrap a hot statement in `db.cached { }`. Every DSL query and every by-key call caches by itself.
+- `@Repository` adds the `Repository` conformance only. The type must be a `final class` or a `struct`. Which methods it has follows from the entity: a repository of a view has no `insert`, one of a keyless table has no `find`.
+- Errors: ORM-level failures are `LoomORMError`; constraint violations of row writes are mapped to its cases (`.uniqueViolation`, `.foreignKeyViolation`, `.notNullViolation`, `.checkViolation`, `.constraintViolation`). Every other LoomCore `LoomError`, `CancellationError` and the `EncodingError` / `DecodingError` of JSON columns propagate unchanged. Never match on message text; test lock contention with `LoomORMError.isBusy(_:)`.
+
+**Platform support:** Swift 6.0+ tools, iOS 17+, Mac Catalyst 17+, macOS 14+, tvOS 17+, watchOS 10+, visionOS 1+. Apple platforms only (LoomCore uses the system SQLite). Depends on LoomCore 1.1.0 and swift-syntax 600+.
+
+## Getting Started
+
+### Installation
+
+Add to your `Package.swift`:
+
+<!-- doc-check: skip -->
+```swift
+dependencies: [
+    .package(url: "https://github.com/kliliom/Loom.git", from: "1.0.0")
+],
+targets: [
+    .target(name: "App", dependencies: [.product(name: "Loom", package: "Loom")]),
+    .testTarget(name: "AppTests", dependencies: ["App", .product(name: "LoomTesting", package: "Loom")]),
+]
+```
+
+### Models
+
+The running example used throughout the documentation and the tests:
+
+```swift
+import Foundation
+import Loom
+
+@Table
+struct User {
+  typealias RawID = Int
+  var id: ID                      // EntityID<User, Int>, rowid alias, assigned by SQLite
+  var name: String
+}
+
+@Table
+struct File {
+  typealias RawID = UUID
+  var id: ID                      // EntityID<File, UUID>
+  var path: String
+}
+
+@Table
+struct Attributes {
+  typealias RawID = Int
+  var id: ID
+  var userFileID: UserFile.ID     // foreign key to "user_file"."id"
+  var key: String
+  var value: String
+}
+
+@Table
+struct UserFile {
+  typealias RawID = UUID
+  var id: ID
+  var userID: User.ID             // foreign key to "user"."id", inferred from the typed id
+  var fileID: File.ID             // foreign key to "file"."id"
+  var size: Int
+  var count: Int
+  var total: Int { size * count } // computed: ignored
+  var file: File?                 // to-one through fileID, loaded eagerly
+  var attributes: [Attributes]    // to-many through Attributes.userFileID, loaded eagerly
+}
+
+@View("v_custom_data")
+struct CustomerEvent {
+  @Column("other_name") var name: String?
+  static let definition: ViewDefinition = .sql(#"SELECT "key" AS "other_name" FROM "attributes""#)
+}
+```
+
+Table names are the snake_case form of the type name (`UserFile` → `user_file`, `Attributes` → `attributes`); column names are snake_case with acronym handling (`userID` → `user_id`, `htmlURL` → `html_url`). Override with `@Table("name")` and `@Column("name")`. Tables are `STRICT`; a non-optional property is `NOT NULL`; a column typed `X.ID` gets `REFERENCES "x" ("id") ON DELETE RESTRICT ON UPDATE CASCADE` and an index.
+
+### Opening a database
+
+```swift
+var config = DatabaseConfiguration()
+config.migrator = Migrator(
+  migrations: [],
+  schema: Schema(
+    tables: [User.self, File.self, UserFile.self, Attributes.self],
+    views: [CustomerEvent.self]
+  )
+)
+
+// File database: WAL, synchronous NORMAL, foreign keys on, 5 s busy timeout, then the migrator
+let url = URL.documentsDirectory.appending(path: "app.sqlite")
+let db = try await Database.open(url: url, configuration: config)
+
+// In-memory database (tests, scratch work)
+let scratch = try await Database.openInMemory(configuration: config)
+```
+
+### Create, read, update, delete
+
+```swift
+let user = try await db.insert(User.Draft(name: "ada"))        // user.id assigned by SQLite
+let file = try await db.insert(File.Draft(path: "/tmp/a.txt")) // id defaults to a new UUID
+let created = try await db.insert(UserFile.Draft(userID: user.id, fileID: file.id, size: 1, count: 2))
+
+// By key: UserFile?, with `file` and `attributes` loaded
+let found = try await db.find(UserFile.self, id: created.id)
+let required = try await db.require(UserFile.self, id: created.id)  // throws .notFound instead of nil
+let isThere = try await db.exists(UserFile.self, id: created.id)
+
+// Partial update: only "size" is written; returns the updated row
+let patched = try await db.update(created.id) { $0.size = .set(4096) }
+
+// Full-row update: every updatable column is written
+var row = patched
+row.count = 3
+let updated = try await db.update(row)
+
+// Insert or update by primary key
+let saved = try await db.upsert(updated)
+
+// Delete: true when a row was deleted
+let wasDeleted = try await db.delete(UserFile.self, id: created.id)
+```
+
+### Queries
+
+```swift
+let user = try await db.require(User.self, id: User.ID(rawValue: 1))
+
+// Whole records, relationships loaded
+let files = try await db.from(UserFile.self)
+  .where { $0.userID == user.id && $0.size > 1024 }
+  .order(\.size, .desc)
+  .limit(20)
+  .fetch()                                                // [UserFile]
+
+// Projections: one column is the value itself, several are a tuple
+let sizes = try await db.from(UserFile.self).select(\.size).fetch()             // [Int]
+let pairs = try await db.from(UserFile.self).select(\.size, \.count).fetch()    // [(Int, Int)]
+
+// First row and count
+let largest = try await db.from(UserFile.self).order(\.size, .desc).fetchOne()  // UserFile?
+let count = try await db.from(UserFile.self).where { $0.size > 1024 }.fetchCount()
+
+// Join: one closure parameter per table
+let paths = try await db.from(UserFile.self)
+  .join(File.self) { $0.fileID == $1.id }
+  .where { $1.path.like("/tmp/%") }
+  .select { ($0.id, $1.path) }
+  .fetch()                                                // [(UserFile.ID, String)]
+```
+
+### Transactions
+
+```swift
+// Immediate transaction; a savepoint when already inside one. Commits on return, rolls back on throw.
+let total = try await db.write { db in
+  let user = try await db.insert(User.Draft(name: "grace"))
+  let file = try await db.insert(File.Draft(path: "/tmp/b.txt"))
+  _ = try await db.insert(UserFile.Draft(userID: user.id, fileID: file.id, size: 10, count: 1))
+  return try await db.from(UserFile.self).fetchCount()
+}
+
+// Deferred transaction: several reads on one snapshot
+let (users, files) = try await db.read { db in
+  (try await db.from(User.self).fetch(), try await db.from(File.self).fetch())
+}
+```
+
+## API Reference
+
+### Models and macros
+
+```text
+@Table(_ name: String? = nil, formerly: [String] = [], strict: Bool = true,
+       withoutRowID: Bool = false, checks: [String] = [])
+@View(_ name: String)                       // requires static let definition: ViewDefinition
+@Column(_ name: String? = nil, formerly: [String] = [],
+        as representation: (any ColumnRepresentation.Type)? = nil,
+        primaryKey: Bool = false, autoincrement: Bool = false, unique: Bool = false,
+        index: Bool? = nil, default: ColumnDefault? = nil, version: Bool = false,
+        references: Reference = .inferred,
+        onDelete: ForeignKeyAction = .restrict, onUpdate: ForeignKeyAction = .cascade,
+        insert: Bool = true, update: Bool = true)
+@Transient                                  // stored property that is not a column
+@Relation(via: AnyKeyPath? = nil, inverse: AnyKeyPath? = nil)
+#Index<Root>(_ columns: PartialKeyPath<Root>..., name: String? = nil)    // idx_<table>_<cols>
+#Unique<Root>(_ columns: PartialKeyPath<Root>..., name: String? = nil)   // uq_<table>_<cols>
+@Repository(_ entity: T.Type)
+```
+
+- **`@Table`** generates, as members: the memberwise `init`, `struct Columns`, `struct Draft`, `struct Patch` and, with a primary key, `typealias ID` and `typealias Live = Loom.Live<Self>`; and, as extensions, conformance to `Record`, `TableRecord`, `Equatable` and, with a primary key, `Identified` and `IdentifiedTableRecord`. It never adds `Hashable` or `Codable`.
+- **`@View`** generates `Columns`, `init`, and conformance to `Record`, `ViewRecord`, `Equatable`; with a key (declared like a table's, not enforced by SQLite) also `ID`, `Live` and `Identified`.
+- **Protocols:** `RowDecodable` (`static func read(from:startingAt:)`), `JoinedRecord`, `Record` (`tableName`, `columnNames`, `columns`, `selectList`, `hasRelationships`, `loadRelationships(into:on:)`), `TableRecord` (`schema`, `foreignKeys`, `insertSQL`, `insertIfAbsentSQL`, `insertBinder`, associated `Draft` / `Patch`), `ViewRecord` (`definition`), `Identified` (refines `Identifiable`; `primaryKeyColumns`, `primaryKeyPredicate`, `primaryKeyIsRowID`, `rowID(of:)`, `selectByIDSQL`, `existsByIDSQL`), `IdentifiedTableRecord` (`versionColumn`, `updateSQL`, `updateBinder`, `upsertSQL`, `upsertUpdatesOnConflict`, `deleteByIDSQL`), `ColumnNamespace`, `DraftProtocol`, `PatchProtocol`. Application code conforms to them through the macros.
+- **Column types:** every LoomCore `Bindable`: `Int`, `Int32`, `Int64`, `Bool`, `Float`, `Double`, `String`, `Data`, `UUID` (16-byte BLOB), `Date` (REAL epoch seconds), `TextDate`, `RawRepresentable` enums that declare `Bindable`, `Codable & JSONBindable` types (JSON as TEXT), arrays and dictionaries (JSON; an array needs `@Column`), typed ids, and `Optional` of each.
+- **`@Column(as:)`** stores a property through a `ColumnRepresentation`: `TextDate.self` (`Date` as `YYYY-MM-DD HH:MM:SS.SSS` UTC text, for `CURRENT_TIMESTAMP` defaults), `EpochMilliseconds.self` (`Date` as INTEGER milliseconds), `UUIDText.self` (`UUID` as TEXT), `JSON<T>.self` (any `Codable & Sendable` value as JSON text). In `Columns` the column has the representation's type.
+- **`ColumnDefault`:** `.value(constant)` is the default argument of the `Draft` parameter and the column's `DEFAULT` literal; `.sql("CURRENT_TIMESTAMP")` renders `DEFAULT (…)` and `COALESCE(?, …)` in `INSERT`, and makes the `Draft` parameter optional. A property's own initial value (`var count: Int = 0`) is the `Draft` default without a SQL default.
+- **`Reference`:** `.inferred` (default: `X.ID` references `X`), `.none` (plain value, no constraint, no index), `.table("legacy_user", column: "pk")` (constraint only).
+- **`ForeignKeyAction`:** `.noAction`, `.restrict`, `.setNull`, `.setDefault`, `.cascade`.
+- **`@Column(version: true)`** on a single `Int` column enables optimistic locking: inserted as `0`, incremented by every update, never settable from Swift.
+- **`@Column(insert: false)`** leaves the column out of `Draft` and `INSERT` (it needs a default or an optional type); **`update: false`** leaves it out of `Patch`, `UPDATE` and the conflict clause of `upsert`.
+- **`@Table(checks:)`** takes `CHECK` bodies as trusted SQL from source, rendered verbatim: `@Table(checks: [#"length("label") > 0"#])`. **`formerly:`** is read by schema validation only, to report a pending rename.
+
+```swift
+@Table("tag")
+struct Tag {
+  typealias RawID = Int
+  var id: ID
+  var ownerID: User.ID
+  var label: String
+  @Column(as: TextDate.self, default: .sql("CURRENT_TIMESTAMP")) var createdAt: Date?
+  @Column(default: .value(0)) var uses: Int
+  @Column var aliases: [String]              // JSON column; without @Column a bare array is a relationship
+  @Column(version: true) var revision: Int
+  @Transient var isSelected: Bool = false
+
+  #Unique<Tag>(\.ownerID, \.label)
+  #Index<Tag>(\.createdAt)
+}
+```
+
+### Identifiers
+
+```text
+struct EntityID<Entity: Record, RawValue: Bindable & Hashable>:
+    RawRepresentable, Hashable, Sendable, Bindable, EntityIdentifier, CustomStringConvertible
+  var rawValue: RawValue
+  init(rawValue: RawValue)
+  init(_ rawValue: RawValue)
+  init()                                  // where RawValue == UUID: a new random id
+  init(integerLiteral: Int)               // where RawValue == Int
+  var description: String                 // "User#7"
+// Conditionally Encodable / Decodable (as the bare raw value), CodingKeyRepresentable, Comparable
+
+protocol EntityIdentifier: Hashable, Sendable   // Int, Int32, Int64, String, UUID, EntityID, composite ids
+```
+
+Key forms:
+
+- `typealias RawID = T` + `var id: ID` — the usual form; `ID` is `EntityID<Self, T>`.
+- `var id: Int` / `var id: String` — a bare key without a wrapper type.
+- `var id: User.ID` — another record's id as this table's key (a shared key; also a foreign key to `User`). Here `Self.ID == User.ID`, so use the explicit-type forms: `db.update(UserProfile.self, id: id) { … }`.
+- Two or more `@Column(primaryKey: true)` properties — a composite key; the macro generates `struct ID: EntityIdentifier` with one member per key column and a computed `id`.
+- No key — the type is a `TableRecord` only: insertable and queryable, no `find`, `update`, `delete` by key.
+- `@Column(autoincrement: true) var id: ID` — `AUTOINCREMENT`, integer keys only.
+
+```swift
+@Table
+struct Membership {
+  @Column(primaryKey: true) var userID: User.ID
+  @Column(primaryKey: true) var role: String
+  var note: String?
+}
+
+let key = Membership.ID(userID: User.ID(rawValue: 7), role: "admin")
+let membership = try await db.find(Membership.self, id: key)
+let patched = try await db.update(Membership.self, id: key) { $0.note = .set("on call") }
+```
+
+### Queries
+
+```text
+// Starting points
+nonisolated func from<T: Record>(_ type: T.Type) -> Query<T, T>     // on Database: bound
+static func all() -> Query<Self, Self>                               // on Record: unbound
+
+struct Query<From: Record, Row: Sendable>: QueryProtocol
+struct Query2<From, J1, Row> … Query5<From, J1, J2, J3, J4, Row>     // after joins
+protocol QueryProtocol<From, Row>: SQLRenderable                     // "a query of any shape"
+
+// Clauses (closure parameters: From.Columns, then one namespace per joined table)
+func where(_ build: (Columns…) -> some Expression<Bool>) -> Self     // repeated calls fold with AND
+func order(_ column: KeyPath<From.Columns, ColumnExpression<V>>, _ direction: SortDirection = .asc,
+           nulls: NullOrdering? = nil) -> Self
+func order(_ build: (Columns…) -> [Ordering]) -> Self                // [$0.size.desc(), $1.path.asc(nulls: .last)]
+func group(by build: (Columns…) -> [any Expression]) -> Self
+func having(_ build: (Columns…) -> some Expression<Bool>) -> Self
+func limit(_ count: Int) -> Self                                     // bound parameter
+func offset(_ count: Int) -> Self                                    // bound; alone renders LIMIT -1 OFFSET ?
+func distinct() -> Self
+func excludingRelationships() -> Self
+
+// Projections (change Row)
+func select(_ column: KeyPath<From.Columns, ColumnExpression<V>>)            // Row == V
+func select(_ first: KeyPath…, _ second: KeyPath…, _ rest: KeyPath…)         // Row == (V0, V1, …)
+func select(_ build: (Columns…) -> E)                                        // Row == E.ExpressionValue
+func select(_ build: (Columns…) -> (E0, E1, …))                              // Row == tuple of the values
+func selectAll()                                    // joined queries only: Row == (From, J1, …)
+
+// Joins (Query … Query4)
+func join<Other: Record>(_ other: Other.Type, as alias: String? = nil, on build: (Columns…, Other.Columns) -> some Expression<Bool>)
+func leftJoin<Other: Record>(_ other: Other.Type, as alias: String? = nil, on build: …)   // joined record is Other?
+
+// Execution (QueryProtocol; @DatabaseActor)
+func fetch(on database: Database? = nil) async throws -> [Row]
+func fetchOne(on database: Database? = nil) async throws -> Row?     // literal LIMIT 1
+func fetchCount(on database: Database? = nil) async throws -> Int    // the number of rows fetch() returns
+func statement() -> SQLStatement                                     // render without executing
+var subquery: Subquery<Row>                                          // where Row: Bindable
+var database: Database?
+
+// Bulk writes: Query<T, T> where T: TableRecord only
+func delete(on database: Database? = nil, allRows: Bool = false) async throws -> Int
+func update(on database: Database? = nil, allRows: Bool = false, _ build: (inout Updates<From>) -> Void) async throws -> Int
+func update<V: Bindable>(_ column: KeyPath<From.Columns, ColumnExpression<V>>, to value: V,
+                         on database: Database? = nil, allRows: Bool = false) async throws -> Int
+
+// Raw SQL decoded into models or tuples (on Database)
+func fetch<R: RowDecodable>(_ statement: SQLStatement, as type: R.Type) async throws -> [R]
+func fetch<each V: Bindable>(_ statement: SQLStatement, as type: (repeat each V).Type) async throws -> [(repeat each V)]
+```
+
+Operators and predicates inside the closures are LoomCore's expression DSL over `ColumnExpression`: `==`, `!=`, `<`, `>`, `<=`, `>=`, `&&`, `||`, `!`, `+`, `-`, `*`, `/`, `.like(_:)`, `.notLike(_:)`, `.isNull()`, `.isNotNull()`, `.in(array:)`, `.notIn(array:)`, `.in(values:)`, aggregates `.count()`, `.sum()`, `.avg()`, `.min()`, `.max()`, `.ifNull(_:)`, and LoomCore's JSON and FTS5 functions. Loom adds:
+
+```text
+.eq(_:) .neq(_:) .lt(_:) .gt(_:) .lte(_:) .gte(_:)     // named comparisons, one declaration each
+.and(_:) .or(_:)                                       // named connectives
+.is(_:) .isNot(_:)                                     // SQL IS / IS NOT: null-safe equality
+.between(_ low:, _ high:)                              // inclusive, both bounds bound
+.in(_ subquery: Subquery<V>) .notIn(_ subquery:)       // (x IN (SELECT …))
+.asc(nulls:) .desc(nulls:)                             // Ordering terms for order { [...] }
+```
+
+Rendering rules: every value is bound and every identifier is quoted and table-qualified; `limit` and `offset` are bound parameters; several `where` calls render what `&&` in one closure renders. A query of whole records with relationships runs the SELECT and the relationship batches in one deferred transaction (the caller's transaction is used when there is one). A left-joined record is `nil` when all of its columns are NULL in the row. A join of a table with itself needs `as:`; two tables with the same qualifier stop the program with a precondition failure where the join is written.
+
+```swift
+// Named comparisons: any number of terms within the type checker's budget
+let wanted = try await db.from(UserFile.self)
+  .where { $0.size.lt(10).or($0.count.lt(10)).or($0.size.eq(0)).or($0.count.eq(0)).or($0.size.gt(4096)).or($0.count.gt(100)) }
+  .fetch()
+
+// Aggregates and grouping; the row is (User.ID, Int?, Int?)
+let perUser = try await db.from(UserFile.self)
+  .select { ($0.userID, $0.size.sum(), $0.count.max()) }
+  .group { [$0.userID] }
+  .having { $0.size.sum() > 10 }
+  .order { [$0.userID.asc()] }
+  .fetch()
+
+// Left join: columns of the joined table are optional afterwards, the record is Optional
+let usersAndFiles: [(User, UserFile?)] = try await db.from(User.self)
+  .leftJoin(UserFile.self) { $0.id == $1.userID }
+  .where { $1.id == nil || $1.size.gt(100) }
+  .selectAll()
+  .fetch()
+
+// Subquery
+let withTmpFiles = try await db.from(UserFile.self)
+  .where { $0.fileID.in(File.all().select(\.id).where { $0.path.like("/tmp/%") }.subquery) }
+  .fetch()
+
+// Self join needs an alias
+let siblings = try await db.from(Attributes.self)
+  .join(Attributes.self, as: "other") { $0.userFileID == $1.userFileID && $0.id != $1.id }
+  .select { ($0.key, $1.key) }
+  .fetch()
+
+// Bulk writes return the number of rows
+let user = try await db.require(User.self, id: 1)
+let bumped = try await db.from(UserFile.self).where { $0.userID == user.id }.update {
+  $0.set(\.count, to: $0.count + 1)
+  $0.set(\.size, to: 0)
+}
+let removed = try await db.from(Attributes.self).where { $0.key.like("tmp%") }.delete()
+
+// Raw SQL into a model and into tuples; interpolated values are bound
+let name = "ada"
+let adas = try await db.fetch(
+  #"SELECT \#(User.selectList, mode: .raw) FROM "user" WHERE "name" = \#(name)"#,
+  as: User.self
+)
+let names = try await db.fetch(#"SELECT "name", "id" FROM "user" ORDER BY "id""#, as: (String, Int).self)
+```
+
+### Writes
+
+All on `Database`, `async throws`, isolated to `DatabaseActor`:
+
+```text
+func insert<D: DraftProtocol>(_ draft: D) -> D.OwningRecord
+func insert<T: TableRecord>(_ row: T) -> T                       // binds the row's key; existing key throws
+func insert<D: DraftProtocol>(contentsOf drafts: [D]) -> [D.OwningRecord]   // atomic, input order
+func insertIfAbsent<D: DraftProtocol>(_ draft: D) -> D.OwningRecord?        // ON CONFLICT DO NOTHING
+
+func update<T: IdentifiedTableRecord>(_ row: T) -> T             // full row; checks the version column
+func update<P: PatchProtocol>(_ id: P.OwningRecord.ID, _ patch: P, expectedVersion: Int? = nil) -> P.OwningRecord
+func update(_ id: EntityID<T, Raw>, expectedVersion: Int? = nil, _ build: (inout T.Patch) -> Void) -> T
+func update<T>(_ type: T.Type, id: T.ID, expectedVersion: Int? = nil, _ build: (inout T.Patch) -> Void) -> T
+
+func upsert<T: IdentifiedTableRecord>(_ row: T) -> T             // ON CONFLICT (<pk>) DO UPDATE
+func save<T: IdentifiedTableRecord>(_ row: T) -> T               // alias of upsert
+
+func delete<T: IdentifiedTableRecord>(_ type: T.Type, id: T.ID) -> Bool
+func delete<T: IdentifiedTableRecord>(_ row: T) -> Bool
+func delete<T: IdentifiedTableRecord>(_ type: T.Type, ids: some Collection<T.ID> & Sendable) -> Int
+
+func find<T: Identified>(_ type: T.Type, id: T.ID) -> T?         // relationships loaded
+func require<T: Identified>(_ type: T.Type, id: T.ID) -> T       // throws .notFound
+func exists<T: Identified>(_ type: T.Type, id: T.ID) -> Bool
+func find<T: Identified>(_ type: T.Type, ids: some Collection<T.ID> & Sendable) -> [T]   // input order, missing skipped
+
+enum Field<Value: Sendable> { case unset, set(Value) }           // isSet, map(_:)
+```
+
+- Statements are the static `INSERT` / `UPDATE` / `UPSERT … RETURNING` SQL the macros generate, executed through the statement cache. Each call is one autocommit statement, or joins the caller's `write {}`.
+- The returned row is the row as the statement wrote it: SQLite-assigned key, `.sql` defaults and the version column included. An `AFTER` trigger's changes are not in it.
+- `update(row)` and the patch forms throw `.notFound` when no row has the key. With `@Column(version: true)`, `update(row)` requires the stored version to equal the row's and throws `.staleEntity` otherwise; the patch forms check only when `expectedVersion:` is given, and always increment the version. Only the returned row carries the new version.
+- An empty patch writes nothing and returns the current row.
+- The closure of `update(_:_:)` runs synchronously in the caller's isolation before any database work, so it may read `@MainActor` state.
+- `insertIfAbsent` returns `nil` on a `UNIQUE` / `PRIMARY KEY` conflict only; every other constraint failure throws. `OR REPLACE` and `OR IGNORE` are never generated.
+- `upsert` resolves a primary-key conflict only; a conflict on another unique column throws `.uniqueViolation`.
+- `insert(contentsOf:)` and a multi-chunk `delete(_:ids:)` run in `write {}`: all or nothing. Id lists are deduplicated and chunked at 500 per statement.
+- `delete` never throws for a missing row. Children with `ON DELETE RESTRICT` (the default) make it throw `.foreignKeyViolation`.
+- A write that throws has written nothing, with one exception: an error decoding the returned row leaves the write in place (committed, outside a transaction). Wrap the write in `write {}` for all or nothing.
+
+```swift
+let user = try await db.insert(User.Draft(name: "ada"))
+let file = try await db.insert(File.Draft(path: "/tmp/a.txt"))
+
+// Batch insert, atomic
+let rows = try await db.insert(contentsOf: [
+  UserFile.Draft(userID: user.id, fileID: file.id, size: 1, count: 1),
+  UserFile.Draft(userID: user.id, fileID: file.id, size: 2, count: 1),
+])
+
+// A patch as a value
+var patch = UserFile.Patch()
+patch.size = .set(4096)
+patch.count = .unset                        // explicit no-op
+let patched = try await db.update(rows[0].id, patch)
+
+// Constraint failures are LoomORMError cases
+do {
+  _ = try await db.insert(file)             // a full row: the existing key is bound
+} catch LoomORMError.uniqueViolation(let table, let columns) {
+  print(table, columns)                     // file ["id"]
+}
+
+let deletedCount = try await db.delete(UserFile.self, ids: rows.map(\.id))
+```
+
+### Relationships
+
+- **To-one:** `var file: File?` with exactly one sibling column typed `File.ID` or `File.ID?`. With several candidates add `@Relation(via: \Self.previousFileID)`. Loaded with one `SELECT … WHERE "id" IN (…)` per batch of parents.
+- **To-many:** `var attributes: [Attributes]`; the child's foreign key to the parent is resolved at run time through `Attributes.foreignKeys`. When the child has several foreign keys to the parent add `@Relation(inverse: \Document.authorID)`. Children are ordered by the child's primary key. The parent needs a primary key.
+- Key paths in `@Relation` are rooted (`\Self.fileID`, `\Document.authorID`); `\.fileID` does not compile there.
+- A record cannot hold a to-one of its own type (a struct cannot contain itself); keep the `Node.ID?` column and declare the other direction, `var children: [Node]`.
+- Loading is one level deep, in batches of at most 500 keys, inside the transaction of the fetch. `excludingRelationships()` skips it for one query. Projections (`select`) and `selectAll()` load none. Views load none.
+- Not supported in 1.0: many-to-many, has-one-through, composite foreign keys, lazy loading. Model the join table and query the far side.
+- An unresolved or ambiguous to-many throws `LoomORMError.unresolvedRelationship` / `.ambiguousRelationship` at the first fetch, and from `Migrator.validateSchema` in DEBUG at `open`.
+
+```swift
+@Table
+struct Writer {
+  typealias RawID = Int
+  var id: ID
+  var name: String
+  @Relation(inverse: \Document.authorID) var authored: [Document]
+  @Relation(inverse: \Document.editorID) var edited: [Document]
+}
+
+@Table
+struct Document {
+  typealias RawID = Int
+  var id: ID
+  var authorID: Writer.ID
+  var editorID: Writer.ID?
+  var title: String
+  @Relation(via: \Self.authorID) var author: Writer?
+}
+```
+
+### Repositories
+
+```text
+protocol Repository<Entity>: Sendable { associatedtype Entity: Record; var database: Database { get } }
+protocol IdentifiedRepository<Entity>          // Entity: Identified
+protocol WritableRepository<Entity>            // Entity: TableRecord
+protocol WritableIdentifiedRepository<Entity>  // Entity: IdentifiedTableRecord
+protocol ObservableRepository<Entity>
+
+// Every entity
+func all() -> Query<Entity, Entity>            // bound to `database`
+func fetchAll() async throws -> [Entity]
+func count() async throws -> Int
+func observeAll() -> ValueObservation<[Entity]>
+func observe<Row>(_ query: some QueryProtocol<Entity, Row>) -> ValueObservation<[Row]>
+// Entity: Identified
+func find(_ id: Entity.ID) async throws -> Entity?
+func require(_ id: Entity.ID) async throws -> Entity
+func exists(_ id: Entity.ID) async throws -> Bool
+func find(ids: some Collection<Entity.ID> & Sendable) async throws -> [Entity]
+func observe(_ id: Entity.ID) -> ValueObservation<Entity?>
+@MainActor func live(_ id: Entity.ID) async throws -> Live<Entity>?
+@MainActor func live(ids: some Collection<Entity.ID> & Sendable) async throws -> [Live<Entity>]
+// Entity: TableRecord
+func insert(_ draft: Entity.Draft) async throws -> Entity
+func insert(_ row: Entity) async throws -> Entity
+func insert(contentsOf drafts: [Entity.Draft]) async throws -> [Entity]
+func insertIfAbsent(_ draft: Entity.Draft) async throws -> Entity?
+func deleteAll() async throws -> Int
+// Entity: IdentifiedTableRecord
+func update(_ row: Entity) async throws -> Entity
+func update(_ id: Entity.ID, _ patch: Entity.Patch, expectedVersion: Int? = nil) async throws -> Entity
+func update(_ id: Entity.ID, expectedVersion: Int? = nil, _ build: (inout Entity.Patch) -> Void) async throws -> Entity
+func upsert(_ row: Entity) async throws -> Entity
+func save(_ row: Entity) async throws -> Entity
+func delete(_ id: Entity.ID) async throws -> Bool
+func delete(_ row: Entity) async throws -> Bool
+func delete(ids: some Collection<Entity.ID> & Sendable) async throws -> Int
+```
+
+`@Repository(T.self)` generates `typealias Entity = T`, `let database: Database`, `init(database:)` and the `Repository` conformance. The capability protocols have no requirements; adopt one in the inheritance clause to state intent. Stored properties must be `Sendable`.
+
+```swift
+@Repository(UserFile.self)
+final class LargeFiles {
+  func large(minSize: Int) async throws -> [UserFile] {
+    try await all().where { $0.size >= minSize }.order(\.size, .desc).fetch()
+  }
+}
+
+let repository = LargeFiles(database: db)
+let large = try await repository.large(minSize: 1024)
+let total = try await repository.count()
+if let first = large.first {
+  let patched = try await repository.update(first.id) { $0.count = .set(0) }
+  print(try await repository.exists(patched.id))
+}
+```
+
+### Observation
+
+```text
+// On Database (nonisolated)
+func observe<V: Sendable>(_ fetch: @escaping @DatabaseActor @Sendable (Database) async throws -> V) -> ValueObservation<V>
+func observe<T: Identified>(_ type: T.Type, id: T.ID) -> ValueObservation<T?>
+// On QueryProtocol
+func observe(on database: Database? = nil) -> ValueObservation<[Row]>
+
+struct ValueObservation<Value: Sendable>: AsyncSequence, Sendable     // Failure == any Error
+  func includingDuplicates() -> ValueObservation<Value>
+  func removingDuplicates(by isDuplicate: @escaping @Sendable (Value, Value) -> Bool) -> ValueObservation<Value>
+
+// Writers Loom cannot see (on Database, @DatabaseActor)
+func notifyChanges(tables: [String])
+func notifyChanges(in types: any Record.Type...)
+
+// SwiftUI
+@Fetch(_ query: some QueryProtocol<some Record, Row>, id: some Hashable & Sendable = 0) var rows: [Row]
+@FetchOne(_ query: …, id: … = 0) var row: Row?
+@FetchOne(_ type: Row.Type, id: Row.ID) var row: Row?                 // by primary key
+enum FetchState { case loading, loaded, failed(any Error) }           // the wrappers' projected value
+EnvironmentValues.loomDatabase: Database?        View.loomDatabase(_ database: Database?)
+```
+
+- A `ValueObservation` is cold: creating it registers nothing; each iteration is its own subscription. The first element is the current result; later elements follow commits that touched the region the fetch read (tables and columns, recorded through SQLite's authorizer).
+- One refetch per commit, coalesced; a slow consumer sees the latest value only. A rolled-back transaction delivers nothing.
+- `Equatable` values are deduplicated: a refetch equal to the last delivered value is not delivered. Tuples are not `Equatable`; use `removingDuplicates(by:)`.
+- `db.observe(T.self, id:)` refetches only when that row, or a table its relationships read, changes, provided the key is the rowid and no relationship of the type reads the type's own table; for other keys, such types and views it refetches when the table changes.
+- The sequence ends without an error when the consuming task is cancelled, the iterator is released or the database is closed; it ends with the error when the fetch throws.
+- Raw `db.exec` writes on the same `Database` are observed too. Writes by another connection or process are not: call `notifyChanges`, or set `DatabaseConfiguration.pollExternalChanges`.
+- `@Fetch` takes an unbound query (`T.all()`) and binds it to `\.loomDatabase` from the environment; it stays in `.loading` until a database is there. Pass the values a query's bound parameters depend on as `id:`.
+
+```swift
+let created = try await db.insert(User.Draft(name: "ada"))
+
+// One row by key
+let observer = Task {
+  for try await current in db.observe(User.self, id: created.id) {
+    print(current?.name ?? "deleted")
+  }
+}
+
+// A query; [User] is Equatable, so unchanged results are not delivered again
+let names = Task {
+  for try await users in db.from(User.self).order(\.name).observe() {
+    print(users.map(\.name))
+  }
+}
+
+// Any fetch: the region is whatever the closure reads
+let counts = db.observe { db in
+  try await db.from(UserFile.self).where { $0.size > 1024 }.fetchCount()
+}
+
+observer.cancel()
+names.cancel()
+_ = counts
+```
+
+```swift
+import SwiftUI
+
+struct FilesView: SwiftUI.View {
+  @Fetch(UserFile.all().where { $0.size > 1024 }.order(\.size, .desc)) var files
+
+  var body: some SwiftUI.View {
+    List(files) { file in
+      Text(file.file?.path ?? "")
+    }
+  }
+}
+
+struct Root: SwiftUI.View {
+  let database: Database?
+  var body: some SwiftUI.View {
+    FilesView().loomDatabase(database)
+  }
+}
+```
+
+### Live objects
+
+```text
+@Observable @MainActor @dynamicMemberLookup
+final class Live<Entity: Identified>: Identifiable
+  var value: Entity { get }               // latest snapshot; after deletion, the last one
+  var isDeleted: Bool { get }
+  nonisolated let id: Entity.ID
+  nonisolated let database: Database
+  subscript<V>(dynamicMember: KeyPath<Entity, V>) -> V { get }
+
+// On Database, all @MainActor async throws
+func live<T: Identified>(_ type: T.Type, id: T.ID) -> Live<T>?        // nil when no row
+func live<T: Identified>(_ type: T.Type, ids: some Collection<T.ID> & Sendable) -> [Live<T>]
+func live<T: Identified>(_ row: T) -> Live<T>                         // seeded from a fetched row
+func live<T: Identified>(_ rows: some Collection<T> & Sendable) -> [Live<T>]
+```
+
+- One instance per entity type and key per `Database` while something references it; the registry holds objects weakly.
+- Refreshed in one batch per commit, relationships included. An unchanged row notifies nobody.
+- When the row is deleted, `isDeleted` becomes `true` and `value` keeps the last snapshot; if a row with the same key is inserted again, `isDeleted` returns to `false`.
+- Never auto-saved, no setters. `live.value`, `live.isDeleted`, `live.id` and `live.database` win over entity properties of the same name.
+- An object created inside a transaction is read again when that transaction has ended, so it never keeps a rolled-back state.
+- A `Live` object holds its `Database` strongly.
+- `T.Live` is a typealias of `Live<T>` generated by the macros.
+
+```swift
+let user = try await db.insert(User.Draft(name: "ada"))
+let file = try await db.insert(File.Draft(path: "/tmp/a.txt"))
+let created = try await db.insert(UserFile.Draft(userID: user.id, fileID: file.id, size: 1, count: 2))
+
+if let live = try await db.live(UserFile.self, id: created.id) {
+  print(live.size, live.file?.path ?? "")        // dynamic members, on the main actor
+  _ = try await db.update(live.id) { $0.size = .set(5) }
+  // after the commit's refresh: live.size == 5
+}
+
+// A list: one object per row, verified with one batched fetch
+let rows = try await db.from(UserFile.self).fetch()
+let liveRows: [UserFile.Live] = try await db.live(rows)
+```
+
+### Schema and migrations
+
+```text
+struct Schema: Sendable
+  init(tables: [any TableRecord.Type], views: [any ViewRecord.Type] = [])
+  func renderDDL() throws -> String                 // every CREATE statement, dependency order
+
+enum ViewDefinition { case sql(String), query(any SQLRenderable) }   // .query: an unbound query without bound values
+
+struct Migration: Sendable
+  init(_ name: String, _ body: @escaping @DatabaseActor @Sendable (MigrationContext) async throws -> Void)
+
+struct Migrator: Sendable
+  init(migrations: [Migration], schema: Schema)
+  var migrations: [Migration]
+  var schema: Schema
+  var seed: (@DatabaseActor @Sendable (Database) async throws -> Void)?   // fresh installs only
+  var foreignKeyCheck: Bool = true
+  var validateInDebug: Bool = true
+  var eraseDatabaseOnSchemaChange: Bool = false     // DEBUG builds only
+  @DatabaseActor func migrate(_ db: Database) async throws
+  @DatabaseActor func validateSchema(_ db: Database) async throws -> [SchemaDifference]   // returns warnings
+  @DatabaseActor func hasCompletedMigrations(_ db: Database) async throws -> Bool
+  static let baselineName = "_loom_baseline"        static let viewsName = "_loom_views"
+
+@DatabaseActor struct MigrationContext
+  func createTable(_ name: String, strict: Bool = true, withoutRowID: Bool = false, _ build: (inout TableBuilder) -> Void) async throws
+  func alterTable(_ name: String) -> AlterTable
+  func dropTable(_ name: String, ifExists: Bool = false) async throws
+  func createIndex(_ name: String, on table: String, columns: [String], unique: Bool = false, ifNotExists: Bool = false) async throws
+  func dropIndex(_ name: String, ifExists: Bool = false) async throws
+  func rebuildTable(_ name: String, strict: Bool = true, withoutRowID: Bool = false,
+                    _ build: (inout TableBuilder) -> Void, copying: [ColumnCopy]) async throws
+  func createView(_ name: String, sql: String, ifNotExists: Bool = false) async throws
+  func dropView(_ name: String, ifExists: Bool = false) async throws
+  func execute(_ statement: SQLStatement) async throws          // one statement, values bound
+  func executeScript(_ script: String) async throws             // several statements, no parameters
+  func fetch<each V: Bindable>(_ statement: SQLStatement, as: (repeat each V).Type) async throws -> [(repeat each V)]
+
+@DatabaseActor struct AlterTable
+  func addColumn(_ name: String, _ storage: SQLStorageType, nullable: Bool = true, default: String? = nil) async throws
+  func addColumn(_ name: String, _ storage: SQLStorageType, nullable: Bool = true, default: String? = nil,
+                 references table: String, column: String,
+                 onDelete: ForeignKeyAction = .restrict, onUpdate: ForeignKeyAction = .cascade, index: Bool = true) async throws
+  func renameColumn(_ from: String, to: String) async throws
+  func dropColumn(_ name: String) async throws
+  func rename(to newName: String) async throws
+
+struct TableBuilder
+  mutating func column(_ name: String, _ storage: SQLStorageType, nullable: Bool = false, default: String? = nil, unique: Bool = false)
+  mutating func primaryKey(_ columns: String..., autoincrement: Bool = false)
+  mutating func foreignKey(_ columns: [String], references table: String, columns targetColumns: [String],
+                           onDelete: ForeignKeyAction = .restrict, onUpdate: ForeignKeyAction = .cascade, index: Bool = true)
+  mutating func unique(_ columns: String...)
+  mutating func check(_ sql: String)
+  mutating func index(_ columns: String..., unique: Bool = false, name: String? = nil)
+
+struct ColumnCopy { static func column(_ from: String, to: String); static func expression(_ sql: String, to: String) }
+enum SQLStorageType { case integer, real, text, blob, any }
+```
+
+How `migrate` treats a database (it runs at the end of `Database.open` when `configuration.migrator` is set):
+
+- **Empty database:** creates every table and index of `Schema` and every view, runs `seed`, and writes the log table `_loom_migrations` with a baseline row and every declared migration name, in one transaction. No migration body runs.
+- **Database with a log:** applies each migration the log lacks, in order, each in its own exclusive transaction with `PRAGMA foreign_key_check` before commit; writes `user_version` with each log row; then replaces the views whose definition changed. Views are set aside while a body runs, so a body never sees one.
+- **Database with objects but no log:** `LoomORMError.unmanagedDatabase`, and `open` finds this before it writes anything to the file.
+- **Log that continues past the declared list:** `.unknownMigrations` (a newer build wrote the file). **Log that differs inside the list:** `.migrationHistoryMismatch`.
+- A failing step throws `.migrationFailed(name:underlying:)`; that step is rolled back, earlier steps of the same run stay committed.
+- In DEBUG builds the live schema is validated against `Schema` (`validateInDebug`): a non-warning `SchemaDifference` throws `.schemaMismatch`; extra tables, columns, indexes and views are warnings.
+- Nothing is dropped, renamed or rebuilt automatically. A model change needs a migration and the fresh-install schema follows the models, so both paths must end in the same schema; `LoomTesting` checks that.
+- What `Schema` cannot describe (an FTS5 table, a trigger) is created twice: in `seed` for fresh installs and in a migration for existing databases.
+
+```swift
+let createAttributes = Migration("001-create-attributes") { m in
+  try await m.createTable("attributes") { t in
+    t.column("id", .integer)
+    t.column("user_file_id", .blob)
+    t.column("key", .text)
+    t.column("value", .text)
+    t.primaryKey("id")
+    t.foreignKey(["user_file_id"], references: "user_file", columns: ["id"])
+  }
+}
+let lowercaseKeys = Migration("002-lowercase-attribute-keys") { m in
+  try await m.execute(#"UPDATE "attributes" SET "key" = lower("key")"#)
+}
+var migrator = Migrator(
+  migrations: [createAttributes, lowercaseKeys],
+  schema: Schema(tables: [User.self, File.self, UserFile.self, Attributes.self], views: [CustomerEvent.self])
+)
+migrator.seed = { db in
+  _ = try await db.insert(User.Draft(name: "admin"))
+}
+```
+
+A migration that changes a table and moves data. The model gains the same columns in the same release, and the names here are SQL names:
+
+```swift
+let addNote = Migration("003-user-file-note") { m in
+  try await m.alterTable("user_file").addColumn("note", .text)                       // nullable by default
+  try await m.alterTable("user_file").addColumn("flags", .integer, nullable: false, default: "0")
+  try await m.createIndex("idx_user_file_size", on: "user_file", columns: ["size"])
+
+  let rows = try await m.fetch(#"SELECT "id", "size" FROM "user_file""#, as: (UUID, Int).self)
+  for (id, size) in rows {
+    try await m.execute(#"UPDATE "user_file" SET "note" = \#("size \(size)") WHERE "id" = \#(id)"#)
+  }
+}
+```
+
+### Database and configuration
+
+```text
+static func open(url: URL, configuration: DatabaseConfiguration) async throws -> Database
+static func openInMemory(configuration: DatabaseConfiguration) async throws -> Database
+func read<T: Sendable>(_ body: @DatabaseActor (Database) async throws -> T) async throws -> T    // deferred
+func write<T: Sendable>(_ body: @DatabaseActor (Database) async throws -> T) async throws -> T   // immediate
+var configuration: DatabaseConfiguration? { get }
+
+struct DatabaseConfiguration: Sendable
+  var journalMode: Database.JournalMode = .wal
+  var synchronous: Database.SynchronousMode = .normal
+  var foreignKeys: Bool = true
+  var busyTimeout: Duration = .seconds(5)
+  var statementCacheCapacity: Int = 256
+  var migrator: Migrator? = nil
+  var pollExternalChanges: Duration? = nil
+  var readOnly: Bool = false
+  init()
+```
+
+- `open` applies, in order: the busy timeout, the journal mode, `synchronous`, `foreign_keys`, `legacy_alter_table = OFF`, double-quoted string literals off (a misspelt `"column"` is an error, not a text constant), then runs the migrator. A failed `open` closes the connection.
+- A write-protected file without `readOnly: true` is refused with `.unsupported`. With `readOnly: true` the journal mode is left alone and the migrator only validates (DEBUG).
+- In-memory databases ignore `journalMode` and `readOnly`.
+- `read {}` inside a transaction of the calling task runs in it as it is; `write {}` inside one opens a savepoint. Other tasks' statements wait until the scope ends, so keep bodies short and do not await non-database work in them.
+- The busy wait holds the global `DatabaseActor`; lower `busyTimeout` when a file is shared with another process.
+- `db.close()` (LoomCore; synchronous on `DatabaseActor`, so `await db.close()` elsewhere) ends every observation without an error; live objects keep their last value and are no longer refreshed.
+- LoomCore's `transaction(kind:_:)`, `exec`, `query`, `cached`, pragma helpers and `directAccess` stay available on the same `Database`.
+
+### Errors
+
+```text
+enum LoomORMError: Error, Sendable, Equatable, LocalizedError, CustomStringConvertible
+  case notFound(entity: String, id: String)
+  case staleEntity(entity: String, id: String)
+  case uniqueViolation(table: String, columns: [String])
+  case foreignKeyViolation(message: String)
+  case notNullViolation(table: String, column: String)
+  case checkViolation(message: String)
+  case constraintViolation(message: String)
+  case unresolvedRelationship(parent: String, property: String)
+  case ambiguousRelationship(parent: String, property: String, candidates: [String])
+  case unboundQuery
+  case schemaMismatch([SchemaDifference])
+  case migrationFailed(name: String, underlying: any Error)
+  case unknownMigrations([String])
+  case migrationHistoryMismatch(expected: String, found: String)
+  case unmanagedDatabase
+  case unsupported(String)
+
+  static func isBusy(_ error: any Error) -> Bool
+  static func constraintError(from error: any Error, table: String) -> LoomORMError?
+```
+
+- `entity` and `table` are SQL names (`T.tableName`); `id` is `String(describing: id)`.
+- `String(describing: error)` is the case name, a colon and `errorDescription`: `notFound: user with id User#7 was not found.`
+- Texts Loom composes hold no column values; `.notFound` and `.staleEntity` hold the primary key.
+- Constraint mapping applies to Loom's row writes and bulk writes. A constraint failure of a raw `db.exec` stays a `LoomError`; map it with `LoomORMError.constraintError(from:table:)`.
+- `isBusy` is `true` for a `LoomError` whose `sqlite` code is `.busy` and for `.migrationFailed` wrapping one.
+
+```swift
+let missing = User.ID(rawValue: 404)
+do {
+  _ = try await db.update(missing) { $0.name = .set("nobody") }
+} catch LoomORMError.notFound(let entity, let id) {
+  print(entity, id)                                   // user User#404
+} catch LoomORMError.staleEntity {
+  // reload and retry
+} catch let error as LoomORMError {
+  print(error)                                        // "<case>: <description>"
+} catch let error as LoomError {
+  print(error.sqlite as Any, error.core as Any)       // LoomCore errors pass through unchanged
+}
+```
+
+### LoomTesting
+
+A separate library product for test targets (`import LoomTesting`; it uses Swift Testing).
+
+```text
+func normalizedSQL(_ sql: String) -> String     // whitespace collapsed, no space inside parentheses or before commas
+
+@DatabaseActor enum MigrationTesting
+  static func database(migrator: Migrator, initialSchema: String, applying count: Int) async throws -> Database
+  static func applyNext(_ count: Int = 1, of migrator: Migrator, to db: Database) async throws
+  static func assertMigratedSchemaMatchesFresh(_ migrator: Migrator, initialSchema: String,
+                                               laterSchemas: [Int: String] = [:]) async throws
+  static func assertNoPendingModelChanges(_ migrator: Migrator, snapshot snapshotURL: URL) async throws
+```
+
+- `initialSchema` is the DDL of the first shipped release (`Schema.renderDDL()` at that time, kept as a string or a file).
+- `assertMigratedSchemaMatchesFresh` replays every migration from `initialSchema` and compares the result with a fresh install of `migrator.schema`; any difference fails the test.
+- `assertNoPendingModelChanges` compares `migrator.schema.renderDDL()` with a snapshot file; run once with `LOOM_UPDATE_SNAPSHOTS=1` to write or update it.
+- `database(migrator:initialSchema:applying:)` gives a database in the state before migration `count`, to test a data migration: insert old rows with SQL, call `applyNext`, read the result.
+
+## Examples
+
+### A complete session
+
+```swift
+import Foundation
+import Loom
+
+var config = DatabaseConfiguration()
+config.migrator = Migrator(
+  migrations: [],
+  schema: Schema(tables: [User.self, File.self, UserFile.self, Attributes.self], views: [CustomerEvent.self])
+)
+let db = try await Database.openInMemory(configuration: config)
+
+let ada = try await db.insert(User.Draft(name: "ada"))
+let file = try await db.insert(File.Draft(path: "/tmp/a.txt"))
+let userFile = try await db.insert(UserFile.Draft(userID: ada.id, fileID: file.id, size: 2048, count: 2))
+_ = try await db.insert(Attributes.Draft(userFileID: userFile.id, key: "colour", value: "red"))
+
+// The inserted row has no relationships loaded; a fetch does
+let loaded = try await db.require(UserFile.self, id: userFile.id)
+print(loaded.file?.path ?? "", loaded.attributes.map(\.key), loaded.total)   // /tmp/a.txt ["colour"] 4096
+
+// The view reads what the table holds
+let events = try await db.from(CustomerEvent.self).fetch()
+print(events.map(\.name))                                                    // [Optional("colour")]
+
+await db.close()                                                             // synchronous on DatabaseActor
+```
+
+### Optimistic locking
+
+```swift
+@Table
+struct Note {
+  typealias RawID = Int
+  var id: ID
+  var text: String
+  @Column(version: true) var version: Int
+}
+
+let created = try await db.insert(Note.Draft(text: "first"))        // version 0; Draft has no version
+var mine = created
+var theirs = created
+
+theirs.text = "theirs"
+let saved = try await db.update(theirs)                              // version 1
+
+mine.text = "mine"
+do {
+  _ = try await db.update(mine)                                      // still carries version 0
+} catch LoomORMError.staleEntity {
+  let fresh = try await db.require(Note.self, id: mine.id)
+  _ = try await db.update(fresh.id, expectedVersion: fresh.version) { $0.text = .set("mine") }
+}
+_ = saved
+```
+
+### NULL in queries
+
+```swift
+@Table
+struct Entry {
+  typealias RawID = Int
+  var id: ID
+  var note: String?
+  var score: Int?
+}
+
+let wanted: String? = nil
+
+let unset = try await db.from(Entry.self).where { $0.note == nil }.fetch()           // "note" IS NULL
+let same = try await db.from(Entry.self).where { $0.note.is(wanted) }.fetch()        // "note" IS ?  (null-safe)
+let never = try await db.from(Entry.self).where { $0.note == wanted }.fetch()        // "note" = ?   (no row when nil)
+let scored = try await db.from(Entry.self).where { $0.score.ifNull(0) + 1 > 10 }.fetch()
+let total = try await db.from(Entry.self).select { $0.score.ifNull(0).sum() }.fetchOne()
+
+_ = try await db.update(Entry.ID(rawValue: 1)) { $0.note = .set(nil) }               // writes NULL
+```
+
+### Splitting a long predicate
+
+```swift
+let user = try await db.require(User.self, id: 1)
+
+// A conjunction: several where calls, folded with AND
+let narrow = try await db.from(UserFile.self)
+  .where { $0.userID == user.id && $0.size > 10 && $0.size < 4096 }
+  .where { $0.count > 0 && $0.count < 100 && $0.size != 512 }
+  .fetch()
+
+// A disjunction: named comparisons
+let wide = try await db.from(UserFile.self)
+  .where { $0.size.lt(10).or($0.count.lt(10)).or($0.size.eq(512)).or($0.count.eq(7)).or($0.userID.eq(user.id)).or($0.size.gte(4096)) }
+  .fetch()
+```
+
+### A view with a key, defined by a query
+
+```swift
+@View("v_large_file")
+struct LargeFile {
+  var id: UserFile.ID
+  var size: Int
+  static let definition: ViewDefinition = .query(
+    UserFile.all().select(\.id, \.size).where { $0.size.gt($0.count) }
+  )
+}
+
+let large = try await db.from(LargeFile.self).order(\.size, .desc).fetch()
+let one = try await db.find(LargeFile.self, id: UserFile.ID())
+```
+
+A `.query` definition must bind no value (the view's text is stored in the database), so its predicates compare columns with columns; use `.sql` for a definition with constants.
+
+### Testing migrations
+
+<!-- doc-check: skip -->
+```swift
+import Loom
+import LoomTesting
+import Testing
+
+let release1 = Schema(tables: [User.self, File.self, UserFile.self])
+let migrator = Migrator(
+  migrations: [
+    Migration("001-create-attributes") { m in
+      try await m.createTable("attributes") { t in
+        t.column("id", .integer)
+        t.column("user_file_id", .blob)
+        t.column("key", .text)
+        t.column("value", .text)
+        t.primaryKey("id")
+        t.foreignKey(["user_file_id"], references: "user_file", columns: ["id"])
+      }
+    }
+  ],
+  schema: Schema(tables: [User.self, File.self, UserFile.self, Attributes.self], views: [CustomerEvent.self])
+)
+
+@Test func migratedSchemaMatchesFresh() async throws {
+  try await MigrationTesting.assertMigratedSchemaMatchesFresh(migrator, initialSchema: try release1.renderDDL())
+}
+
+@Test func attributesTableIsCreated() async throws {
+  let db = try await MigrationTesting.database(migrator: migrator, initialSchema: try release1.renderDDL(), applying: 0)
+  try await MigrationTesting.applyNext(of: migrator, to: db)
+  let tables = try await db.query(raw: #"SELECT "name" FROM "sqlite_schema" WHERE "name" = 'attributes'"#) { stmt, _ in
+    try String.column(of: stmt, at: 0)
+  }
+  #expect(tables == ["attributes"])
+}
+```
+
+## File Reference
+
+### Essential API
+
+- `Sources/Loom/Macros.swift` — declarations of `@Table`, `@View`, `@Column`, `@Transient`, `@Relation`, `#Index`, `#Unique`, `@Repository`, with every argument documented
+- `Sources/Loom/Loom.swift` — the re-export of LoomCore
+- `Sources/Loom/Records/Record.swift` — `Record`, `TableRecord`, `ViewRecord`
+- `Sources/Loom/Records/RowDecodable.swift` — `RowDecodable`: positional decoding of one row
+- `Sources/Loom/Records/ColumnNamespace.swift` — `ColumnNamespace`, the protocol of the generated `Columns`
+- `Sources/Loom/Records/JoinedRecord.swift` — `JoinedRecord`: what a join can add to a query (a record or its optional)
+- `Sources/Loom/Database/Database+Open.swift` — `Database.open(url:configuration:)`, `openInMemory(configuration:)` and the open sequence
+- `Sources/Loom/Database/DatabaseConfiguration.swift` — `DatabaseConfiguration` and every default, `Database.configuration`
+- `Sources/Loom/Database/Database+ReadWrite.swift` — `read {}` and `write {}`
+- `Sources/Loom/Errors/LoomORMError.swift` — `LoomORMError`, its descriptions, `isBusy(_:)`
+- `Sources/Loom/Errors/LoomORMError+Constraint.swift` — mapping of SQLite constraint failures to `LoomORMError` cases
+
+### Identifiers
+
+- `Sources/Loom/Identifiers/EntityID.swift` — `EntityID<Entity, RawValue>` and its conditional conformances
+- `Sources/Loom/Identifiers/EntityIdentifier.swift` — `EntityIdentifier`, adopted by bare keys, `EntityID` and composite ids
+- `Sources/Loom/Identifiers/Identified.swift` — `Identified`: key columns, key predicate, by-key SQL
+- `Sources/Loom/Identifiers/ForeignKeyDescriptor.swift` — `ForeignKeyDescriptor`, what relationship resolution reads
+
+### Queries
+
+- `Sources/Loom/Query/Query.swift` — `Query<From, Row>`: clauses, projections, `join` / `leftJoin`
+- `Sources/Loom/Query/JoinedQueries.swift` — `Query2` … `Query5` (generated by `.bin/generate-joined-queries.swift`), `selectAll()`
+- `Sources/Loom/Query/QueryProtocol.swift` — `QueryProtocol`, `QueryStorage`, `Database.from(_:)`, `Record.all()`
+- `Sources/Loom/Query/QueryProtocol+Execution.swift` — `fetch`, `fetchOne`, `fetchCount`, `statement()`
+- `Sources/Loom/Query/Query+BulkWrites.swift` — bulk `delete` and `update` and their refusals
+- `Sources/Loom/Query/Updates.swift` — `Updates<From>`, the assignment collector of bulk updates
+- `Sources/Loom/Query/Comparisons.swift` — named comparisons, `.is` / `.isNot`, `between`
+- `Sources/Loom/Query/Ordering.swift` — `Ordering`, `SortDirection`, `NullOrdering`, `limit`, `offset`, `distinct`, `excludingRelationships`
+- `Sources/Loom/Query/Subquery.swift` — `Subquery`, `in(_:)` / `notIn(_:)` over a subquery
+- `Sources/Loom/Query/NullableColumns.swift` — `NullableColumns`: the columns of a left-joined table, and decoding of an optional record
+- `Sources/Loom/Query/Projections.swift` — how `select` builds tuple rows with parameter packs
+- `Sources/Loom/Query/QueryCore.swift` — the clause storage and the SQL renderer of SELECT, COUNT, UPDATE and DELETE
+- `Sources/Loom/Query/Database+Fetch.swift` — `db.fetch(_:as:)` for raw statements
+- `Sources/Loom/Query/SQLRenderable.swift` — `SQLRenderable`, what a `ViewDefinition.query` holds
+
+### Writes
+
+- `Sources/Loom/Writes/Database+Insert.swift` — `insert`, `insert(contentsOf:)`, `insertIfAbsent`
+- `Sources/Loom/Writes/Database+Update.swift` — full-row and patch updates, version checks
+- `Sources/Loom/Writes/Database+Upsert.swift` — `upsert`, `save`
+- `Sources/Loom/Writes/Database+Delete.swift` — `delete` by key, by row, by ids
+- `Sources/Loom/Writes/Database+Find.swift` — `find`, `require`, `exists`, `find(_:ids:)`
+- `Sources/Loom/Writes/Field.swift` — `Field<Value>`
+- `Sources/Loom/Writes/DraftAndPatch.swift` — `DraftProtocol`, `PatchProtocol`
+- `Sources/Loom/Writes/IdentifiedTableRecord.swift` — `IdentifiedTableRecord`: the generated update, upsert and delete statements
+- `Sources/Loom/Writes/WriteSupport.swift` — shared execution, constraint mapping, `.notFound` versus `.staleEntity`
+
+### Relationships and repositories
+
+- `Sources/Loom/Relationships/RelationshipLoader.swift` — `loadToOne`, `loadToMany`, resolution of inverses, `validate(_:on:)`
+- `Sources/Loom/Relationships/InListSQL.swift` — chunked, padded `IN` lists shared by relationship batches and by-ids calls
+- `Sources/Loom/Repositories/Repository.swift` — `Repository` and every method its constrained extensions add
+
+### Observation and live objects
+
+- `Sources/Loom/Observation/Database+Observe.swift` — `db.observe`, `QueryProtocol.observe`, `notifyChanges`
+- `Sources/Loom/Observation/ValueObservation.swift` — `ValueObservation`, its iterator, duplicate handling
+- `Sources/Loom/Observation/Fetch.swift` — `@Fetch`, `@FetchOne`, `FetchState`
+- `Sources/Loom/Database/SwiftUI+Database.swift` — `EnvironmentValues.loomDatabase`, `View.loomDatabase(_:)`
+- `Sources/Loom/Live/Live.swift` — `Live<Entity>`
+- `Sources/Loom/Live/Database+Live.swift` — the four `db.live(…)` entry points
+
+### Schema and migrations
+
+- `Sources/Loom/Schema/Schema.swift` — `Schema`, `renderDDL()`, dependency order
+- `Sources/Loom/Schema/TableSchema.swift` — `TableSchema`, `ColumnSchema`, `ForeignKeySchema`, `IndexSchema`, `SQLStorageType`, `ForeignKeyAction`
+- `Sources/Loom/Schema/TableSchema+DDL.swift` — `createTableSQL()`, `createIndexSQL()`
+- `Sources/Loom/Schema/ViewDefinition.swift` — `ViewDefinition`
+- `Sources/Loom/Schema/MacroArguments.swift` — `ColumnDefault`, `Reference`
+- `Sources/Loom/Schema/SchemaDifference.swift` — `SchemaDifference` and which cases are warnings
+- `Sources/Loom/Migrations/Migration.swift` — `Migration`
+- `Sources/Loom/Migrations/Migrator.swift` — `Migrator`: options, `migrate`, `validateSchema`, `hasCompletedMigrations`
+- `Sources/Loom/Migrations/MigrationContext.swift` — `MigrationContext` and `AlterTable`: the migration DSL
+- `Sources/Loom/Migrations/TableBuilder.swift` — `TableBuilder`, `ColumnCopy`
+- `Sources/LoomTesting/MigrationTesting.swift` — `MigrationTesting`
+- `Sources/LoomTesting/NormalizedSQL.swift` — `normalizedSQL(_:)`
+
+### Column representations
+
+- `Sources/Loom/Representations/ColumnRepresentation.swift` — `ColumnRepresentation`; `TextDate` conforms
+- `Sources/Loom/Representations/EpochMilliseconds.swift` — `Date` as INTEGER milliseconds
+- `Sources/Loom/Representations/UUIDText.swift` — `UUID` as TEXT
+- `Sources/Loom/Representations/JSON.swift` — `JSON<T>`: a `Codable` value as JSON text
+
+## Test Examples
+
+- `Tests/LoomTests/Macro/Models/RunningExample.swift` — the running example declared with the macros
+- `Tests/LoomTests/Macro/Models/KeyForms.swift` — every key form: typed, bare, shared, composite, keyless, a view with a key
+- `Tests/LoomTests/Macro/Models/SchemaFeatures.swift` — every `@Table` and `@Column` argument, representations, defaults, indexes
+- `Tests/LoomTests/Macro/Models/Relationships.swift` — to-one, to-many, `@Relation(via:)` and `@Relation(inverse:)` models
+- `Tests/LoomTests/Fixtures/RunningExample.swift` — what the macros expand the running example to, written out by hand
+- `Tests/LoomDatabaseTests/QuerySmokeTests.swift` — every clause, projection, join, execution method and bulk write once, with the SQL each renders
+- `Tests/LoomDatabaseTests/QueryCatalogue.swift` — a catalogue of query shapes
+- `Tests/LoomDatabaseTests/JoinTests.swift` — joins, left joins, aliases, `selectAll()`
+- `Tests/LoomDatabaseTests/NamedComparisonTests.swift` — the named comparisons and what they render
+- `Tests/LoomDatabaseTests/NullSemanticsTests.swift` — `== nil`, `.is`, optional columns, aggregates over optional columns
+- `Tests/LoomDatabaseTests/WriteSmokeTests.swift` — insert, update, patch, upsert, delete in one pass
+- `Tests/LoomDatabaseTests/PatchTests.swift` — `Patch` and `Field` semantics
+- `Tests/LoomDatabaseTests/OptimisticLockingTests.swift` — the version column, `.staleEntity`, `expectedVersion:`
+- `Tests/LoomDatabaseTests/ErrorMappingTests.swift` — which constraint failure becomes which `LoomORMError`
+- `Tests/LoomDatabaseTests/RelationshipQueryTests.swift` — eager loading through `fetch`
+- `Tests/LoomDatabaseTests/RepositoryTests.swift` — repositories and their capability extensions
+- `Tests/LoomDatabaseTests/ObservationSmokeTests.swift` — observing a row, a query and a custom fetch
+- `Tests/LoomDatabaseTests/LiveSmokeTests.swift` — live objects: identity, refresh, deletion
+- `Tests/LoomDatabaseTests/FetchWrapperTests.swift` — `@Fetch` and `@FetchOne` hosted in SwiftUI
+- `Tests/LoomDatabaseTests/SmokeTests.swift` — fresh install, replay of migrations, validation
+- `Tests/LoomDatabaseTests/MigrationDSLTests.swift` — every operation of `MigrationContext` and `AlterTable`
+- `Tests/LoomDatabaseTests/MigrationTestingTests.swift` — the `LoomTesting` helpers in use
+- `Tests/LoomDatabaseTests/ReadWriteTests.swift` — `read {}` / `write {}`, nesting, savepoints
+
+## Optional Resources
+
+### Internals
+
+- `Sources/Loom/Observation/ChangeTracker.swift` — the LoomCore service that opts in to change tracking and distributes committed changes
+- `Sources/Loom/Observation/ChangeBuffer.swift` — per-transaction buffer of changed tables and rowids, with savepoint handling
+- `Sources/Loom/Observation/ObservationService.swift` — observers, regions, coalesced refetches
+- `Sources/Loom/Live/LiveRegistry.swift` — the weak identity map of live objects and its refresh passes
+- `Sources/Loom/Live/LiveTypeState.swift` — per-type refresh state, retry of a busy refresh
+- `Sources/Loom/Migrations/Migrator+Run.swift` — classification of a database and the migration run
+- `Sources/Loom/Migrations/MigrationRun.swift` — the state of one run: views set aside, settings to restore
+- `Sources/Loom/Schema/SchemaComparison.swift` — comparison of the live schema with `Schema`
+- `Sources/Loom/Support/SQLText.swift` — the SQL tokenizer behind validation and the transaction-control guard
+- `Sources/Loom/Support/LoomLog.swift` — DEBUG warnings through `os.Logger(subsystem: "Loom")`
+
+### The macro plugin
+
+- `Sources/LoomMacros/Plugin.swift` — the plugin's list of macros
+- `Sources/LoomMacros/Macros/ModelMacro.swift` — `@Table` and `@View`
+- `Sources/LoomMacros/Macros/RepositoryMacro.swift` — `@Repository`
+- `Sources/LoomMacros/Macros/IndexMacro.swift` — `#Index`, `#Unique`
+- `Sources/LoomMacros/Parsing/ModelParser.swift` — how a struct is read: columns, keys, relationships
+- `Sources/LoomMacros/Parsing/ModelParser+Classification.swift` — which property is a column, a relationship or ignored
+- `Sources/LoomMacros/Emit/MemberEmitter.swift` — `ID`, `Columns`, `Draft`, `Patch`, `init`
+- `Sources/LoomMacros/Emit/ExtensionEmitter.swift` — the conformances and their static members
+- `Sources/LoomMacros/Emit/StaticSQL.swift` — the generated INSERT, UPDATE, UPSERT, DELETE and SELECT text
+- `Sources/LoomMacros/Support/Diagnostics.swift` — every diagnostic the macros emit
+- `Sources/LoomMacros/Support/Naming.swift` — snake_case conversion of type and property names
+
+### More tests
+
+- `Tests/LoomMacrosTests/TableMacroExpansionTests.swift` — macro expansions, asserted as text
+- `Tests/LoomMacrosTests/TableMacroDiagnosticsTests.swift` — macro diagnostics
+- `Tests/LoomDatabaseTests/OpenSequenceTests.swift` — what `open` does to a file, step by step
+- `Tests/LoomDatabaseTests/SchemaValidationTests.swift` — every `SchemaDifference`
+- `Tests/LoomDatabaseTests/RebuildTableTests.swift` — `rebuildTable`
+- `Tests/LoomDatabaseTests/ObservationEmissionTests.swift` — when an observation emits and when it does not
+- `Tests/LoomDatabaseTests/LiveTransactionTests.swift` — live objects created inside transactions
+- `Tests/TypeCheckerBudget/BudgetFixtures.swift` — the predicates measured against the type checker's budget
+
+### Documentation
+
+- `Sources/Loom/Documentation.docc/` — the DocC catalog: articles *Models and Macros*, *Identifiers*, *Querying Data*, *Writing Data*, *Relationships*, *Repositories*, *Observing Changes*, *Live Objects*, *Schema and Migrations*, *Database and Configuration*, *Error Handling*, *Testing Migrations*, and the tutorials
+- `Specs/` — the normative specification set, `00-overview.md` to `13-roadmap.md`
