@@ -2,54 +2,72 @@ import LoomCore
 
 /// One difference between the live database and `Schema`.
 public enum SchemaDifference: Sendable, Hashable {
+  /// A table of `Schema` does not exist in the database.
   /// `presentAs` is an entry of the table's `formerNames` under which a table exists in the
-  /// database: a rename is pending (§6.4 rule 24). `nil` when there is none, and always `nil`
+  /// database: a rename is pending. `nil` when there is none, and always `nil`
   /// in the strict comparison of `MigrationTesting`, which compares two databases.
   case missingTable(String, presentAs: String?)
-  /// A warning.
+  /// The database has a table that `Schema` does not list. A warning.
   case extraTable(String)
+  /// A column of the model does not exist in the table.
   /// `presentAs` is a `formerNames` entry found in the table instead: a rename is pending.
   case missingColumn(table: String, column: String, presentAs: String?)
-  /// A warning.
+  /// The table has a column the model does not declare. A warning.
   case extraColumn(table: String, column: String)
+  /// The column's declared type does not map to the model's storage type. `actual` is the type
+  /// name as the database declares it, empty when the column has none.
   case columnType(table: String, column: String, expected: SQLStorageType, actual: String)
+  /// The column is `NOT NULL` where the model's is nullable (`expectedNullable` is `true`), or
+  /// the reverse. Not reported for the rowid alias.
   case columnNullability(table: String, column: String, expectedNullable: Bool)
+  /// The column's `DEFAULT` differs from the model's. Each side is the SQL text after `DEFAULT`,
+  /// or `nil` for no default.
   case columnDefault(table: String, column: String, expected: String?, actual: String?)
+  /// The primary-key columns differ, in membership or order. Names are compared without regard
+  /// to ASCII case.
   case primaryKey(table: String, expected: [String], actual: [String])
   /// The key's `AUTOINCREMENT` keyword is present where the model has none, or the reverse.
   case autoincrement(table: String, expected: Bool)
-  /// A foreign-key constraint that one side has and the other lacks (§6.4 rule 24). `detail`
+  /// A foreign-key constraint that one side has and the other lacks. `detail`
   /// names the constraint and the side that lacks it.
   case foreignKey(table: String, detail: String)
   /// No index or `UNIQUE` constraint with these columns and this uniqueness exists.
   case missingIndex(table: String, columns: [String], unique: Bool)
-  /// A warning.
+  /// The table has an index the model does not declare or derive. A warning.
   case extraIndex(table: String, name: String)
   /// An index with the model's name exists but covers other columns or differs in uniqueness.
   /// `detail` says what was found and what was expected.
   case indexDefinition(table: String, name: String, detail: String)
+  /// The table's `CHECK` constraints differ from the model's. Each side lists the expressions
+  /// without `CHECK (` and `)`.
   case checks(table: String, expected: [String], actual: [String])
+  /// The table is `STRICT` where the model is not, or the reverse. `expected` is the model's.
   case strict(table: String, expected: Bool)
+  /// The table is `WITHOUT ROWID` where the model is not, or the reverse. `expected` is the
+  /// model's.
   case withoutRowID(table: String, expected: Bool)
+  /// A view of `Schema` does not exist in the database.
   case missingView(String)
-  /// A warning.
+  /// The database has a view that `Schema` does not list. A warning.
   case extraView(String)
+  /// The view's result columns differ from the columns its record reads. `expected` are the
+  /// record's, `actual` the view's.
   case viewColumns(view: String, expected: [String], actual: [String])
   /// The view exists but SQLite cannot compile it: its definition names a table or column
   /// that does not exist. `message` is SQLite's text.
   case invalidView(view: String, message: String)
   /// A trigger that exists in one database and not in the other, or whose text differs;
-  /// `detail` says which. Reported only by the strict comparison of `MigrationTesting`
-  /// (§6.16); `validateSchema` does not look at triggers, because no model declares one.
+  /// `detail` says which. Reported only by the strict comparison of `MigrationTesting`;
+  /// `validateSchema` does not look at triggers, because no model declares one.
   case trigger(table: String, name: String, detail: String)
   /// A virtual table whose stored `CREATE VIRTUAL TABLE` text, normalised, differs between the
-  /// two databases. Reported only by the strict comparison of `MigrationTesting` (§6.16); a
+  /// two databases. Reported only by the strict comparison of `MigrationTesting`; a
   /// virtual table present in one database only is `missingTable`, with `presentAs` `nil`, or
   /// `extraTable`.
   case virtualTable(table: String, expected: String, actual: String)
   /// Not a difference but a note on the list it is in: the names of the migrations this run of
   /// `migrate` had committed, in the order they ran, before the DEBUG comparison inside the
-  /// last pending migration failed (§6.3 rule 21). They are not rolled back, and the other
+  /// last pending migration failed. They are not rolled back, and the other
   /// differences may come from any of them. First element of the list when present. Never
   /// reported by `validateSchema` and never part of an unwrapped `.schemaMismatch`.
   case committedMigrations([String])

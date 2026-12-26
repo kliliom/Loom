@@ -2,15 +2,21 @@ import LoomCore
 
 /// The current schema of an application.
 public struct Schema: Sendable {
+  /// The `@Table` types of the application. The order does not matter for foreign keys:
+  /// tables are created in dependency order, and tables that do not depend on each other keep
+  /// the order given here.
   public var tables: [any TableRecord.Type]
+  /// The `@View` types of the application, created after the tables in the order given: a
+  /// view that reads another view must come after it.
   public var views: [any ViewRecord.Type]
+  /// A schema of `tables` and `views`.
   public init(tables: [any TableRecord.Type], views: [any ViewRecord.Type] = []) {
     self.tables = tables
     self.views = views
   }
 
   /// All `CREATE` statements in dependency order, as one script: each statement is followed by
-  /// a line feed, `;` and a line feed (§6.1 rule 8). The same `Schema` renders the same text
+  /// a line feed, `;` and a line feed. The same `Schema` renders the same text
   /// in every process. For seeding migrations and tests. Throws what `createTableSQL()` throws.
   public func renderDDL() throws -> String {
     try createStatements().map { $0 + "\n;\n" }.joined()
@@ -25,12 +31,20 @@ public struct Schema: Sendable {
       statements.append(try schema.createTableSQL())
       statements += schema.createIndexSQL()
     }
-    for view in views {
-      statements.append(
+    statements += try createViewStatements().map(\.sql)
+    return statements
+  }
+
+  /// `CREATE VIEW "name" AS <definition>` for each view, in the order of `views`. SQLite stores
+  /// a view in exactly this form, so stored and rendered texts are equal when the definition
+  /// is unchanged (§6.3 rule 19).
+  func createViewStatements() throws -> [(name: String, sql: String)] {
+    try views.map { view in
+      (
+        view.tableName,
         "CREATE VIEW \(quotedSQLIdentifier(view.tableName)) AS \(try view.definition.renderedSelect())"
       )
     }
-    return statements
   }
 
   /// `tables` sorted by foreign-key targets; the sort is stable (§6.1 rule 8). The next table is

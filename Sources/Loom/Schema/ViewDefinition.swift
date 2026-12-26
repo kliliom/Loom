@@ -3,12 +3,12 @@ import LoomCore
 /// How a view is defined.
 public enum ViewDefinition: Sendable {
   /// Raw `SELECT` text (trusted, from source): one statement. Trailing whitespace and a
-  /// terminating `;` are ignored (§6.3 rule 19).
+  /// terminating `;` are ignored; anything else after the `;` is refused with
+  /// `LoomORMError.unsupported` when the view is rendered.
   case sql(String)
 
-  // PHASE 4 GAP: `case query(any SQLRenderable)` and the `SQLRenderable` protocol
-  // (`09-schema-and-migrations.md` §3.1) are not declared yet. They arrive with the query DSL
-  // (`13-roadmap.md` Phase 4), whose `QueryProtocol` refines `SQLRenderable`.
+  /// An unbound query; its `statement().sql` must have no bound parameters.
+  case query(any SQLRenderable)
 }
 
 extension ViewDefinition {
@@ -16,12 +16,20 @@ extension ViewDefinition {
   /// to its first `;` outside string literals, quoted identifiers and comments, with trailing
   /// whitespace removed.
   ///
+  /// A `.query` definition renders its `statement()`.
+  ///
   /// - Throws: `LoomORMError.unsupported` when anything but whitespace and comments follows
-  ///   that `;`.
+  ///   that `;`, or when the statement of a `.query` definition binds a value.
   func renderedSelect() throws -> String {
     switch self {
     case .sql(let text):
       return try Self.singleStatement(text)
+    case .query(let query):
+      let statement = query.statement()
+      guard statement.binders.isEmpty else {
+        throw LoomORMError.unsupported("view definitions cannot bind parameters")
+      }
+      return statement.sql
     }
   }
 

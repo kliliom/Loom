@@ -1,0 +1,59 @@
+#! /bin/sh
+
+# Run the suites that exist to pin what a release build does differently from a DEBUG build.
+#
+# `swift test` builds for debugging, so code under `#if !DEBUG` is never compiled by it. The suites
+# named here have their bodies in such a block; in a DEBUG build they are empty and pass. This script
+# builds the package with `-c release` and runs them:
+#   EraseOnSchemaChangeReleaseTests   a release build ignores Migrator.eraseDatabaseOnSchemaChange and
+#                                     does not validate at open (10-database-and-configuration.md §6.1
+#                                     step 5, Requirement 14)
+# The test targets import Loom with `@testable`, which a release build allows only with
+# `-enable-testing`.
+#
+# Usage: .bin/release-tests [suite ...]
+#   LOOM_RELEASE_SCRATCH   SwiftPM scratch path to build in (default: .build)
+# Exit codes: 0 = clean, 1 = test failures, 2 = infrastructure failure
+
+set -eu
+
+# Set working directory to the repository root
+cd "${0%/*}/.."
+
+BUILD_PATH="${LOOM_RELEASE_SCRATCH:-.build}"
+
+if [ "$#" -eq 0 ]; then
+    set -- EraseOnSchemaChangeReleaseTests
+fi
+
+log="$(mktemp "${TMPDIR:-/tmp}/loom-release-tests.XXXXXX")"
+trap 'rm -f "$log"' EXIT
+
+failures=0
+for suite in "$@"; do
+    status=0
+    swift test -c release -Xswiftc -enable-testing --scratch-path "$BUILD_PATH" --filter "$suite" > "$log" 2>&1 || status=$?
+    cat "$log"
+
+    # A filter that matches nothing, and a suite whose body was compiled out, both "pass" with no test
+    # at all. Neither has checked anything.
+    if [ "$status" -eq 0 ] && ! grep -Eq "Test run with [1-9][0-9]* tests? .*passed" "$log"; then
+        echo "release-tests: fatal: '$suite' ran no test: no such suite, or its body was compiled out"
+        exit 2
+    fi
+    if [ "$status" -ne 0 ]; then
+        if ! grep -q "Test run with" "$log"; then
+            echo "release-tests: fatal: the release build of '$suite' failed"
+            exit 2
+        fi
+        echo "release-tests: '$suite' failed"
+        failures=$((failures + 1))
+    fi
+done
+
+if [ "$failures" -ne 0 ]; then
+    echo "release-tests: $failures of $# suites failed"
+    exit 1
+fi
+
+echo "release-tests: OK ($# suites)"

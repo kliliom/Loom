@@ -4,8 +4,9 @@ import LoomCore
 
 extension TableSchema {
   /// `CREATE TABLE …` for this table. Throws `LoomORMError.unsupported` when a foreign key
-  /// targets a table record that has no primary key (§6.1 rule 4). With `strict == false` an
-  /// `.any` column is rendered without a type name (§6.1 rule 7).
+  /// targets a table record that has no primary key. With `strict == false` an
+  /// `.any` column is rendered without a type name, because outside `STRICT` tables the name
+  /// `ANY` gives a column NUMERIC affinity.
   public func createTableSQL() throws -> String {
     let inlineKey = inlineRowIDKeyColumn
     var lines: [String] = []
@@ -66,7 +67,8 @@ extension TableSchema {
   }
 
   /// One `CREATE INDEX` per entry in `indexes`, then one per foreign key whose `index` is true
-  /// and whose columns no other index covers (§6.1 rule 6).
+  /// and whose columns are not the leading columns of the primary key, of a unique constraint
+  /// or column, of a declared index or of an index derived for an earlier key.
   public func createIndexSQL() -> [String] {
     var statements: [String] = []
     for index in indexes {

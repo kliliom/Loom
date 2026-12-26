@@ -1,6 +1,7 @@
 // swift-tools-version: 6.0
 
 import CompilerPluginSupport
+import Foundation
 import PackageDescription
 
 let package = Package(
@@ -49,6 +50,9 @@ let package = Package(
       dependencies: ["Loom", "LoomTesting"],
       path: "Tests/LoomTests/Macro"
     ),
+    // The schema, migrator and database-facade suites (`09` §11, `10` §11), over models declared with the
+    // real macros (symbolic links in `Models`).
+    .testTarget(name: "LoomDatabaseTests", dependencies: ["Loom", "LoomTesting"]),
     // Models in a module that declares types named like the library's (`01` §6.8 rule 3).
     .testTarget(name: "LoomMacroShadowTests", dependencies: ["Loom"]),
     .testTarget(
@@ -60,3 +64,11 @@ let package = Package(
     ),
   ]
 )
+
+// The DocC plugin is only needed when generating documentation (the docs workflow sets BUILDING_DOCC);
+// consumers of the library do not resolve it.
+if ProcessInfo.processInfo.environment["BUILDING_DOCC"] != nil {
+  package.dependencies.append(
+    .package(url: "https://github.com/apple/swift-docc-plugin", from: "1.4.3")
+  )
+}
