@@ -6,13 +6,23 @@ import LoomCore
 /// column `.set(nil)` writes `NULL`. The two are different states, which is why `Field` does
 /// *not* conform to `ExpressibleByNilLiteral`: if `patch.deletedAt = nil` compiled, it would have
 /// to mean either "clear the column" or "leave it alone", and whichever one the library picked,
-/// half of all call sites would silently do the wrong thing (the GORM zero-value pitfall, §10).
+/// half of all call sites would silently do the wrong thing (the zero-value pitfall known from GORM).
 /// Both intents are spelled out instead:
 ///
 /// ```swift
-/// _ = try await db.update(entry.id) { patch in
-///   patch.createdAt = .set(nil)   // writes NULL
-///   patch.payload = .unset        // explicit no-op; same as not mentioning it
+/// @Table
+/// struct Entry {
+///   typealias RawID = Int
+///   var id: ID
+///   var payload: String
+///   var deletedAt: Date?
+/// }
+///
+/// func restore(_ id: Entry.ID, in db: Database) async throws {
+///   _ = try await db.update(id) { patch in
+///     patch.deletedAt = .set(nil)  // writes NULL
+///     patch.payload = .unset       // explicit no-op; same as not mentioning it
+///   }
 /// }
 /// ```
 public enum Field<Value: Sendable>: Sendable {

@@ -9,9 +9,9 @@ import LoomCore
 ///
 /// The macro fills `target` from the written column type (`User.ID` → `User.self`). The target's
 /// table and key column names are *not* captured at expansion time; they are read from
-/// `target.tableName` and `target.schema.primaryKey` when DDL is rendered
-/// (`09-schema-and-migrations.md`). Relationship resolution compares `target` and reads
-/// `columns` and `keyPath`; it does not read the target's key columns (`05-relationships.md` §6.3).
+/// `target.tableName` and `target.schema.primaryKey` when DDL is rendered. Relationship
+/// resolution compares `target` and reads `columns` and `keyPath`; it does not read the target's
+/// key columns.
 public struct ForeignKeyDescriptor: Sendable {
   /// Unquoted referencing column names, in the order of the target's key columns. One element
   /// for every macro-emitted descriptor in 1.0.
@@ -35,10 +35,26 @@ public struct ForeignKeyDescriptor: Sendable {
   /// `true` when the referencing property is optional (`User.ID?`).
   public let nullable: Bool
 
+  /// Creates a descriptor of a single-column foreign key. This is the form `@Table` emits.
+  ///
+  /// - Parameters:
+  ///   - column: the unquoted name of the referencing column.
+  ///   - target: the referenced table record.
+  ///   - keyPath: the key path from the referencing record to the foreign-key property.
+  ///   - nullable: `true` when that property is optional.
   public init(column: String, target: any TableRecord.Type, keyPath: any AnyKeyPath & Sendable, nullable: Bool) {
     self.init(columns: [column], target: target, keyPath: keyPath, nullable: nullable)
   }
 
+  /// Creates a descriptor of a foreign key over one or more columns.
+  ///
+  /// - Parameters:
+  ///   - columns: the unquoted names of the referencing columns, in the order of the target's
+  ///     key columns.
+  ///   - target: the referenced table record.
+  ///   - keyPath: the key path from the referencing record to the foreign-key property.
+  ///   - nullable: `true` when that property is optional.
+  /// - Precondition: `columns` is not empty.
   public init(columns: [String], target: any TableRecord.Type, keyPath: any AnyKeyPath & Sendable, nullable: Bool) {
     precondition(!columns.isEmpty, "A foreign key has at least one column")
     self.columns = columns

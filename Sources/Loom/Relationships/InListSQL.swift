@@ -1,9 +1,8 @@
 import LoomCore
 
 /// The one renderer of by-key `IN` statements (`02-identifiers.md` §6.7 rule 6,
-/// `05-relationships.md` §6.4): relationship batches use it now, and `find(ids:)` and
-/// `delete(ids:)` use it from Phase 3 on, so Loom has one text per
-/// `(table, columns, bucket, order)` and not one per caller.
+/// `05-relationships.md` §6.4): relationship batches, `find(ids:)` and `delete(ids:)` all use
+/// it, so Loom has one text per `(table, columns, bucket, order)` and not one per caller.
 @DatabaseActor
 enum InListSQL {
   /// Maximum number of keys bound by one `IN` list.

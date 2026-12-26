@@ -6,8 +6,8 @@ import LoomCore
 /// column expressions, a pre-rendered select list, and how to load its relationship properties.
 ///
 /// `RowDecodable` and the `Columns` associated type (`Columns: ColumnNamespace`) are inherited
-/// from `JoinedRecord` (`03-query-dsl.md` §3.4), the protocol that a record and, for the
-/// nullable side of a left join, an optional record share.
+/// from `JoinedRecord`, the protocol that a record and, for the nullable side of a left join,
+/// an optional record share.
 public protocol Record: JoinedRecord, Equatable {
   /// Unquoted SQL name of the table or view.
   static var tableName: String { get }
@@ -29,30 +29,35 @@ public protocol Record: JoinedRecord, Equatable {
   /// protocol extension is dispatched statically to the default.
   static var hasRelationships: Bool { get }
 
-  /// Fills relationship properties of `rows` in place. Default implementation does nothing.
-  /// See `05-relationships.md`.
+  /// Fills relationship properties of `rows` in place. The default implementation does nothing;
+  /// `@Table` and `@View` generate one that calls `RelationshipLoader` once per relationship
+  /// property. Statements run on `database`, inside the transaction of the calling fetch.
   @DatabaseActor
   static func loadRelationships(into rows: inout [Self], on database: Database) async throws
 }
 
 extension Record {
+  /// The default for a type without relationship properties: `false`.
   public static var hasRelationships: Bool { false }
+  /// The default for a type without relationship properties: does nothing.
   public static func loadRelationships(into rows: inout [Self], on database: Database) async throws {}
 }
 
 /// A record backed by a table. Adds a schema, an insert type, a patch type, and the static
-/// insert statements. Write methods live in `04-writes.md`.
+/// insert statements. The write methods are extensions of `Database`, such as `insert(_:)`.
 public protocol TableRecord: Record {
   /// The insert type: every insertable column, with defaults where the schema has them.
-  /// `DraftProtocol` (`04-writes.md` §3.1) names the draft's record as `OwningRecord`, so
-  /// `db.insert(draft)` infers the entity.
+  /// `DraftProtocol` names the draft's record as `OwningRecord`, so `db.insert(draft)` infers
+  /// the entity.
   associatedtype Draft: DraftProtocol where Draft.OwningRecord == Self
   /// The partial-update type: one `Field` per updatable column, `.unset` or `.set(value)`.
   associatedtype Patch: PatchProtocol where Patch.OwningRecord == Self
 
-  /// Macro-generated schema used for `CREATE TABLE` and validation. See `09-schema-and-migrations.md`.
+  /// Macro-generated schema used for `CREATE TABLE` and for schema validation.
   static var schema: TableSchema { get }
-  /// Foreign keys inferred from typed `EntityID` columns. See `02-identifiers.md` §3.
+  /// Foreign keys inferred from typed `EntityID` columns: one descriptor per column whose
+  /// written type is a table's `ID` or `ID?` (the table's own key property excepted), unless the
+  /// column is declared with `references: .none` or `.table(_:column:)`.
   static var foreignKeys: [ForeignKeyDescriptor] { get }
 
   /// `INSERT INTO … VALUES (…) RETURNING <selectList>`.
@@ -67,5 +72,6 @@ public protocol TableRecord: Record {
 
 /// A record backed by a view. Read-only; the migrator creates the view from `definition`.
 public protocol ViewRecord: Record {
+  /// The `SELECT` of the view: SQL text or an unbound query.
   static var definition: ViewDefinition { get }
 }

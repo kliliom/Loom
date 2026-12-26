@@ -4,9 +4,12 @@ import LoomCore
 /// Stores a `UUID` as its 36-character text form in upper case
 /// (`E621E1F8-C36C-495A-93FC-0C247A3E6E5F`), for schemas that keep UUIDs as strings.
 public struct UUIDText: ColumnRepresentation, Hashable {
+  /// The model value.
   public var value: UUID
+  /// Wraps a model value for binding.
   public init(_ value: UUID) { self.value = value }
 
+  /// `TEXT`.
   public static var defaultSQLStorageType: String { "TEXT" }
 
   /// Binds `value.uuidString`, which is upper case.

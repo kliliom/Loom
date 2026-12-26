@@ -11,8 +11,12 @@ import LoomCore
 /// `EntityID<File, UUID>` a 16-byte `BLOB`. The type adds no bytes and no indirection.
 ///
 /// ```swift
-/// let id = UserFile.ID(UUID())
-/// let rows = try await db.from(UserFile.self).where { $0.userID == user.id }.fetch()
+/// let userID = User.ID(rawValue: 7)
+/// let fileID = File.ID(UUID())
+/// let rows = try await db.from(UserFile.self)
+///   .where { $0.userID == userID && $0.fileID == fileID }
+///   .fetch()
+/// // `$0.userID == fileID` does not compile: `User.ID` and `File.ID` are different types.
 /// ```
 public struct EntityID<Entity: Record, RawValue: Bindable & Hashable>:
   RawRepresentable, Hashable, Sendable, Bindable, EntityIdentifier, CustomStringConvertible
@@ -48,6 +52,7 @@ extension EntityID: Encodable where RawValue: Encodable {
 }
 
 extension EntityID: Decodable where RawValue: Decodable {
+  /// Decodes a single value of `RawValue`, the form `encode(to:)` writes.
   public init(from decoder: any Decoder) throws {
     self.init(rawValue: try decoder.singleValueContainer().decode(RawValue.self))
   }
@@ -57,7 +62,9 @@ extension EntityID: Decodable where RawValue: Decodable {
 /// `String`. `UUID` is not `CodingKeyRepresentable`, so `[UserFile.ID: T]` encodes as
 /// `[UUID: T]` does: a flat array of alternating keys and values.
 extension EntityID: CodingKeyRepresentable where RawValue: CodingKeyRepresentable {
+  /// The raw value's coding key.
   public var codingKey: any CodingKey { rawValue.codingKey }
+  /// Creates an identifier from the coding key of its raw value; `nil` when `RawValue` rejects the key.
   public init?<T: CodingKey>(codingKey: T) {
     guard let rawValue = RawValue(codingKey: codingKey) else { return nil }
     self.init(rawValue: rawValue)

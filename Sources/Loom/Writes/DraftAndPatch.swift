@@ -24,6 +24,7 @@ public protocol PatchProtocol: Sendable {
 }
 
 extension PatchProtocol {
+  /// `true` when no field is set, which is when `assignments` is empty.
   public var isEmpty: Bool { assignments.isEmpty }
 }
 

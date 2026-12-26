@@ -46,17 +46,27 @@ public enum RelationshipLoader {
 
   /// Fills a to-many relationship.
   ///
-  /// Resolves the child's foreign key to `P` (see §6.3), collects distinct parent IDs in
-  /// order, runs `SELECT <C.selectList> FROM "<c>" WHERE "<c>"."<fk>" IN (…) ORDER BY <order>`
+  /// Resolves the child's foreign key to `P`, collects distinct parent IDs in order, runs
+  /// `SELECT <C.selectList> FROM "<c>" WHERE "<c>"."<fk>" IN (…) ORDER BY <order>`
   /// per chunk, groups the children by the foreign-key value read through the descriptor's
   /// key path, and assigns `rows[i][keyPath: into] = groups[rows[i].id] ?? []`. `<order>` is the
   /// child's primary key (`C.schema.primaryKey`), or `"<c>"."rowid"` when the child has none.
   ///
+  /// Resolution reads `C.foreignKeys`. With an `inverse`, the descriptor with that key path is
+  /// used, and it must target `P`. Without one, the descriptors that target `P` are the
+  /// candidates: exactly one resolves, none is `unresolvedRelationship`, several are
+  /// `ambiguousRelationship`. A resolved descriptor is cached for the process; an error is not.
+  /// Resolution runs before the check for empty `rows`, so it also throws for an empty array.
+  ///
   /// - Parameters:
+  ///   - rows: the parent rows to fill, in place.
+  ///   - into: the relationship property of the parent.
+  ///   - child: the child record type.
   ///   - inverse: `nil` to resolve by target type; otherwise the child's foreign-key key path
   ///     (`\Document.authorID`) when the child has several foreign keys to `P`.
   ///   - property: the Swift name of the relationship property, for error messages. The macro
   ///     passes it as a string literal.
+  ///   - db: the database to read the children from.
   /// - Throws: `LoomORMError.unresolvedRelationship`, `LoomORMError.ambiguousRelationship`.
   @DatabaseActor
   public static func loadToMany<P: Identified, C: TableRecord>(
@@ -104,8 +114,11 @@ public enum RelationshipLoader {
   /// Resolves every relationship of every table in `schema` without issuing SQL.
   ///
   /// Calls `loadRelationships(into: &[], on: db)` for each table type; resolution precedes
-  /// the empty check, so unresolved or ambiguous relationships throw here. `validateSchema`
-  /// calls this in DEBUG (`09-schema-and-migrations.md` §6.4 rule 29).
+  /// the empty check, so unresolved or ambiguous relationships throw here.
+  /// `Migrator.validateSchema(_:)` calls this after comparing the tables, so such a relationship
+  /// surfaces at startup and not at the first fetch.
+  ///
+  /// - Throws: `LoomORMError.unresolvedRelationship`, `LoomORMError.ambiguousRelationship`.
   @DatabaseActor
   public static func validate(_ schema: Schema, on db: Database) async throws {
     func resolveRelationships<T: TableRecord>(of type: T.Type) async throws {
