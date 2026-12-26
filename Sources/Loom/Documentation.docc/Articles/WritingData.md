@@ -22,7 +22,7 @@ let wasDeleted = try await db.delete(saved)                        // true
 
 The rules that hold for every method on this page:
 
-- **One statement with `RETURNING`.** Each row write executes one statement and decodes the row that statement reports. An insert returns the assigned key and the defaults the database filled in; an update proves that a row matched.
+- **One statement with `RETURNING`.** Each row write executes one statement and decodes the row that statement reports. An insert returns the assigned key and the defaults the database filled in; an update proves that a row matched. The by-key deletes are the exception: they have no row to return, so they run `DELETE … WHERE <key>` without `RETURNING` and read SQLite's change count.
 - **Values are bound, statements are cached.** The statements are string constants generated per type (`UserFile.insertSQL`, `UserFile.updateSQL`, …) and run through the statement cache.
 - **The method is the conflict policy.** `insert` fails on a conflict, `insertIfAbsent` skips, `upsert` updates. `INSERT OR REPLACE` and `INSERT OR IGNORE` are never generated.
 - **Nothing is discardable.** No write method is `@discardableResult`. The returned row is the only place the assigned key, the defaults and the new version appear, so a call that ignores it says so: `_ = try await db.update(…)`. That includes the `Bool` and the count of the `delete` methods.
@@ -329,7 +329,7 @@ func remove(_ id: UserFile.ID, and others: [UserFile.ID], on db: Database) async
 }
 ```
 
-- ``Database/delete(_:id:)`` returns `true` when a row was deleted. A missing row is `false`, never an error.
+- ``Database/delete(_:id:)`` returns `true` when a row was deleted. A missing row is `false`, never an error. The result comes from SQLite's change count, which counts the row the statement deleted and not rows removed by triggers or foreign-key actions.
 - `delete(_:)` with a record is `delete(T.self, id: row.id)`. No column other than the key is compared, and the version is not checked.
 - ``Database/delete(_:ids:)`` removes duplicate keys, deletes in chunks of at most 500 keys, and returns the number of rows deleted. More than one chunk runs in one transaction (a savepoint inside a caller's transaction); a single chunk is one autocommit statement. Empty `ids` returns `0` without touching the database. The collection must be `Sendable`, which arrays, slices and sets of ids are.
 - A foreign key with the default `RESTRICT` action makes the delete of a parent with children fail with `foreignKeyViolation`. With `onDelete: .cascade` the children are deleted by SQLite, and the result counts only the rows of the table named.

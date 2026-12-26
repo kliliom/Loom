@@ -18,7 +18,7 @@ import Testing
     #expect(UserFile.selectList == list)
     #expect(UserFile.selectByIDSQL == #"SELECT \#(list) FROM "user_file" WHERE "user_file"."id" = ?"#)
     #expect(UserFile.existsByIDSQL == #"SELECT 1 FROM "user_file" WHERE "user_file"."id" = ?"#)
-    #expect(UserFile.deleteByIDSQL == #"DELETE FROM "user_file" WHERE "user_file"."id" = ? RETURNING 1"#)
+    #expect(UserFile.deleteByIDSQL == #"DELETE FROM "user_file" WHERE "user_file"."id" = ?"#)
     #expect(
       UserFile.insertSQL
         == #"INSERT INTO "user_file" ("id", "user_id", "file_id", "size", "count") VALUES (?, ?, ?, ?, ?) RETURNING \#(list)"#
@@ -55,7 +55,7 @@ import Testing
       AuditEntry.upsertSQL
         == #"INSERT INTO "audit_log" ("id", "created_at", "payload", "actor", "revision") VALUES (?1, COALESCE(?2, CURRENT_TIMESTAMP), ?3, ?4, 0) ON CONFLICT ("id") DO UPDATE SET "created_at" = ?2, "payload" = "excluded"."payload", "revision" = "audit_log"."revision" + 1 RETURNING \#(list)"#
     )
-    #expect(AuditEntry.deleteByIDSQL == #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ? RETURNING 1"#)
+    #expect(AuditEntry.deleteByIDSQL == #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ?"#)
     #expect(AuditEntry.versionColumn == "revision")
     #expect(AuditEntry.upsertUpdatesOnConflict)
   }

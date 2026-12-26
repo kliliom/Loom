@@ -9,7 +9,7 @@ import Testing
 extension WritesTests {
   // MARK: Delete (§6.8)
 
-  /// `04` §6.8 rule 1: `deleteByIDSQL` returns `[1]` or `[]`; a missing row is `false`, never an error.
+  /// `04` §6.8 rule 1: `deleteByIDSQL` changes one row or none; a missing row is `false`, never an error.
   @Test func deleteByIDReturnsBool() async throws {
     let db = try await WrSupport.memory()
     defer { db.close() }
@@ -20,7 +20,7 @@ extension WritesTests {
     }
     #expect(results == [true, false])
     #expect(recorded == [User.deleteByIDSQL, User.deleteByIDSQL])
-    #expect(User.deleteByIDSQL == #"DELETE FROM "user" WHERE "user"."id" = ? RETURNING 1"#)
+    #expect(User.deleteByIDSQL == #"DELETE FROM "user" WHERE "user"."id" = ?"#)
     #expect(try await Support.count("user", on: db) == 0)
   }
 
@@ -106,7 +106,7 @@ extension WritesTests {
     #expect(
       recorded.map(normalizedSQL) == [
         #"DELETE FROM "membership" WHERE ("membership"."user_id", "membership"."group_id") "#
-          + "IN (VALUES (?, ?), (?, ?)) RETURNING 1"
+          + "IN (VALUES (?, ?), (?, ?))"
       ]
     )
     #expect(try await Support.count("membership", on: db) == 1)

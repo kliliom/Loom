@@ -305,7 +305,7 @@ WHERE ("membership"."user_id", "membership"."group_id") IN (VALUES (?, ?), (?, ?
 
 -- delete(Membership.self, ids:) with three ids: padded to four
 DELETE FROM "membership"
-WHERE ("membership"."user_id", "membership"."group_id") IN (VALUES (?, ?), (?, ?), (?, ?), (?, ?)) RETURNING 1
+WHERE ("membership"."user_id", "membership"."group_id") IN (VALUES (?, ?), (?, ?), (?, ?), (?, ?))
 ```
 
 In every statement by key the key columns are qualified with the table name. A key column that is missing from the database, or renamed, is then an error when the statement is prepared, on any connection.

@@ -492,7 +492,7 @@ for chunk in chunks(keys) {
 for i in rows.indices { rows[i][keyPath: into] = groups[rows[i].id] ?? [] }
 ```
 
-`inListSQL` renders `SELECT <selectList> FROM "<table>" WHERE "<table>"."<col>" IN (?, …)` for one column and `WHERE ("<table>"."<a>", "<table>"."<b>") IN (VALUES (?, ?), …)` for several, with `ORDER BY "<table>"."<pk>"[, …]` when requested. Identifiers go through `quotedSQLIdentifier` (`12-loomcore-changes.md` §3.6). It is the renderer of `02-identifiers.md` §6.7 rule 6: `find(ids:)` calls it with `T.primaryKeyColumns` and no order, and `delete(ids:)` uses its `DELETE … RETURNING 1` variant, so Loom has one text per `(table, columns, bucket, order)` and not one per caller. The first drafts showed the loader's predicate inside an extra pair of parentheses, which made a second statement text, and a second cache entry, for the same read.
+`inListSQL` renders `SELECT <selectList> FROM "<table>" WHERE "<table>"."<col>" IN (?, …)` for one column and `WHERE ("<table>"."<a>", "<table>"."<b>") IN (VALUES (?, ?), …)` for several, with `ORDER BY "<table>"."<pk>"[, …]` when requested. Identifiers go through `quotedSQLIdentifier` (`12-loomcore-changes.md` §3.6). It is the renderer of `02-identifiers.md` §6.7 rule 6: `find(ids:)` calls it with `T.primaryKeyColumns` and no order, and `delete(ids:)` uses its `DELETE` variant (no `RETURNING`, `04` §6.8 rule 3), so Loom has one text per `(table, columns, bucket, order)` and not one per caller. The first drafts showed the loader's predicate inside an extra pair of parentheses, which made a second statement text, and a second cache entry, for the same read.
 
 ### 6.5 Who loads
 

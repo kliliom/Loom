@@ -398,8 +398,10 @@ enum WrSupport {
       #expect(writes.contains { normalizedSQL($0).hasPrefix(verb) })
     }
     #expect(writes.count > 30)
+    // The by-key deletes are the row writes without `RETURNING`: they read the change count.
     let withoutReturning = writes.filter { !normalizedSQL($0).contains(" RETURNING ") }
-    #expect(withoutReturning == [])
+    #expect(!withoutReturning.isEmpty)
+    #expect(withoutReturning.allSatisfy { normalizedSQL($0).hasPrefix("DELETE FROM ") })
     #expect(!recorded.contains { normalizedSQL($0).contains("OR REPLACE") })
   }
 

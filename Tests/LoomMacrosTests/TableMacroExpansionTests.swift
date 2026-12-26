@@ -204,7 +204,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension UserFile: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "user_file" WHERE "user_file"."id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "user_file" WHERE "user_file"."id" = ?"#
         static let updateSQL: String =
           #"UPDATE "user_file" SET "user_id" = ?, "file_id" = ?, "size" = ?, "count" = ? WHERE "user_file"."id" = ? RETURNING "user_file"."id", "user_file"."user_id", "user_file"."file_id", "user_file"."size", "user_file"."count""#
         static func updateBinder(_ row: UserFile) -> LoomCore.Database.ManagedBinder {
@@ -394,7 +394,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension AuditEntry: Loom.IdentifiedTableRecord {
         public static let versionColumn: String? = "revision"
-        public static let deleteByIDSQL: String = #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ? RETURNING 1"#
+        public static let deleteByIDSQL: String = #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ?"#
         public static let updateSQL: String =
           #"UPDATE "audit_log" SET "created_at" = ?, "payload" = ?, "revision" = "audit_log"."revision" + 1 WHERE "audit_log"."id" = ? AND "audit_log"."revision" = ? RETURNING "audit_log"."id", "audit_log"."created_at", "audit_log"."payload", "audit_log"."actor", "audit_log"."revision""#
         public static func updateBinder(_ row: AuditEntry) -> LoomCore.Database.ManagedBinder {
@@ -520,7 +520,7 @@ final class TableMacroExpansionTests: XCTestCase {
       ##"""
       extension AuditEntry: Loom.IdentifiedTableRecord {
         public static let versionColumn: String? = "revision"
-        public static let deleteByIDSQL: String = #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ? RETURNING 1"#
+        public static let deleteByIDSQL: String = #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ?"#
         public static let updateSQL: String =
       """##
     )
@@ -600,7 +600,7 @@ final class TableMacroExpansionTests: XCTestCase {
       ##"""
       extension AuditEntry: Loom.IdentifiedTableRecord {
         public static let versionColumn: String? = "revision"
-        public static let deleteByIDSQL: String = #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ? RETURNING 1"#
+        public static let deleteByIDSQL: String = #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ?"#
         public static let updateSQL: String =
           #"UPDATE "audit_log" SET "created_at" = ?, "payload" = ?, "revision" = "audit_log"."revision" + 1 WHERE "audit_log"."id" = ? AND "audit_log"."revision" = ? RETURNING "audit_log"."id", "audit_log"."created_at", "audit_log"."payload", "audit_log"."actor", "audit_log"."revision""#
         public static func updateBinder(_ row: AuditEntry) -> LoomCore.Database.ManagedBinder {
@@ -744,7 +744,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension User: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "user" WHERE "user"."id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "user" WHERE "user"."id" = ?"#
         static let updateSQL: String =
           #"UPDATE "user" SET "name" = ? WHERE "user"."id" = ? RETURNING "user"."id", "user"."name""#
         static func updateBinder(_ row: User) -> LoomCore.Database.ManagedBinder {
@@ -971,7 +971,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension Favorite: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "favorite" WHERE "favorite"."user_id" = ? AND "favorite"."file_id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "favorite" WHERE "favorite"."user_id" = ? AND "favorite"."file_id" = ?"#
         static let updateSQL: String =
           #"SELECT "favorite"."user_id", "favorite"."file_id" FROM "favorite" WHERE "favorite"."user_id" = ? AND "favorite"."file_id" = ?"#
         static func updateBinder(_ row: Favorite) -> LoomCore.Database.ManagedBinder {
@@ -1125,7 +1125,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension Stamp: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "stamp" WHERE "stamp"."id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "stamp" WHERE "stamp"."id" = ?"#
         static let updateSQL: String =
           #"UPDATE "stamp" SET "tag" = ? WHERE "stamp"."id" = ? RETURNING "stamp"."id", "stamp"."tag""#
         static func updateBinder(_ row: Stamp) -> LoomCore.Database.ManagedBinder {
@@ -1315,7 +1315,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension Tag: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "tag" WHERE "tag"."id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "tag" WHERE "tag"."id" = ?"#
         static let updateSQL: String =
           #"UPDATE "tag" SET "owner_id" = ?, "label" = ?, "created_at" = ? WHERE "tag"."id" = ? RETURNING "tag"."id", "tag"."owner_id", "tag"."label", "tag"."created_at""#
         static func updateBinder(_ row: Tag) -> LoomCore.Database.ManagedBinder {
@@ -1956,7 +1956,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension Membership: Loom.IdentifiedTableRecord {
         public static let versionColumn: String? = nil
-        public static let deleteByIDSQL: String = #"DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ? RETURNING 1"#
+        public static let deleteByIDSQL: String = #"DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ?"#
         public static let updateSQL: String =
           #"UPDATE "membership" SET "role" = ? WHERE "membership"."user_id" = ? AND "membership"."group_id" = ? RETURNING "membership"."user_id", "membership"."group_id", "membership"."role""#
         public static func updateBinder(_ row: Membership) -> LoomCore.Database.ManagedBinder {
@@ -2097,7 +2097,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension Setting: Loom.IdentifiedTableRecord {
         package static let versionColumn: String? = nil
-        package static let deleteByIDSQL: String = #"DELETE FROM "setting" WHERE "setting"."id" = ? RETURNING 1"#
+        package static let deleteByIDSQL: String = #"DELETE FROM "setting" WHERE "setting"."id" = ?"#
         package static let updateSQL: String =
           #"UPDATE "setting" SET "value" = ? WHERE "setting"."id" = ? RETURNING "setting"."id", "setting"."value""#
         package static func updateBinder(_ row: Setting) -> LoomCore.Database.ManagedBinder {
@@ -2239,7 +2239,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension Counter: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "counter" WHERE "counter"."id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "counter" WHERE "counter"."id" = ?"#
         static let updateSQL: String =
           #"UPDATE "counter" SET "hits" = ? WHERE "counter"."id" = ? RETURNING "counter"."id", "counter"."hits""#
         static func updateBinder(_ row: Counter) -> LoomCore.Database.ManagedBinder {
@@ -2583,7 +2583,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension Fixture: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "fixture" WHERE "fixture"."id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "fixture" WHERE "fixture"."id" = ?"#
         static let updateSQL: String =
           #"UPDATE "fixture" SET "count" = ?, "tags" = ?, "note" = ?, "kind" = ?, "actor" = ? WHERE "fixture"."id" = ? RETURNING "fixture"."id", "fixture"."count", "fixture"."tags", "fixture"."note", "fixture"."kind", "fixture"."actor""#
         static func updateBinder(_ row: Fixture) -> LoomCore.Database.ManagedBinder {
@@ -2829,7 +2829,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension Counter: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "counter" WHERE "counter"."kind" = ? AND "counter"."scope" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "counter" WHERE "counter"."kind" = ? AND "counter"."scope" = ?"#
         static let updateSQL: String =
           #"UPDATE "counter" SET "count" = ?, "fallback" = ? WHERE "counter"."kind" = ? AND "counter"."scope" = ? RETURNING "counter"."kind", "counter"."scope", "counter"."count", "counter"."fallback""#
         static func updateBinder(_ row: Counter) -> LoomCore.Database.ManagedBinder {
@@ -3082,7 +3082,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension Names: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "names" WHERE "names"."id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "names" WHERE "names"."id" = ?"#
         static let updateSQL: String =
           #"UPDATE "names" SET "result" = ?, "qualifier" = ?, "index" = ?, "stmt" = ?, "value" = ?, "row" = ?, "draft" = ? WHERE "names"."id" = ? RETURNING "names"."id", "names"."result", "names"."qualifier", "names"."index", "names"."stmt", "names"."value", "names"."row", "names"."draft""#
         static func updateBinder(_ row: Names) -> LoomCore.Database.ManagedBinder {
@@ -3307,7 +3307,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension Outer.Inner: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "inner" WHERE "inner"."id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "inner" WHERE "inner"."id" = ?"#
         static let updateSQL: String =
           #"UPDATE "inner" SET "tag_id" = ?, "parent_id" = ? WHERE "inner"."id" = ? RETURNING "inner"."id", "inner"."tag_id", "inner"."parent_id""#
         static func updateBinder(_ row: Outer.Inner) -> LoomCore.Database.ManagedBinder {
@@ -3719,7 +3719,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension Product: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "product" WHERE "product"."id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "product" WHERE "product"."id" = ?"#
         static let updateSQL: String =
           #"UPDATE "product" SET "count" = ?, "ratio" = ?, "offset" = ?, "born" = ?, "created_at" = ?, "label" = ?, "status" = ? WHERE "product"."id" = ? RETURNING "product"."id", "product"."count", "product"."ratio", "product"."offset", "product"."born", "product"."created_at", "product"."label", "product"."status""#
         static func updateBinder(_ row: Product) -> LoomCore.Database.ManagedBinder {
@@ -3962,7 +3962,7 @@ final class TableMacroExpansionTests: XCTestCase {
 
       extension Node: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "node" WHERE "node"."id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "node" WHERE "node"."id" = ?"#
         static let updateSQL: String =
           #"UPDATE "node" SET "parent_id" = ? WHERE "node"."id" = ? RETURNING "node"."id", "node"."parent_id""#
         static func updateBinder(_ row: Node) -> LoomCore.Database.ManagedBinder {

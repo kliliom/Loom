@@ -652,7 +652,7 @@ extension UserFile: Loom.TableRecord {
 
 extension UserFile: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "user_file" WHERE "user_file"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "user_file" WHERE "user_file"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "user_file" SET "user_id" = ?, "file_id" = ?, "size" = ?, "count" = ? WHERE "user_file"."id" = ? RETURNING "user_file"."id", "user_file"."user_id", "user_file"."file_id", "user_file"."size", "user_file"."count""#
   static func updateBinder(_ row: UserFile) -> LoomCore.Database.ManagedBinder {
@@ -841,7 +841,7 @@ extension AuditEntry: Loom.TableRecord {
 
 extension AuditEntry: Loom.IdentifiedTableRecord {
   public static let versionColumn: String? = "revision"
-  public static let deleteByIDSQL: String = #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ? RETURNING 1"#
+  public static let deleteByIDSQL: String = #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ?"#
   public static let updateSQL: String =
     #"UPDATE "audit_log" SET "created_at" = ?, "payload" = ?, "revision" = "audit_log"."revision" + 1 WHERE "audit_log"."id" = ? AND "audit_log"."revision" = ? RETURNING …"#
   …
@@ -870,7 +870,7 @@ For `UserFile` (UUID key, no version):
 | `selectList` | `"user_file"."id", "user_file"."user_id", "user_file"."file_id", "user_file"."size", "user_file"."count"` |
 | `selectByIDSQL` | `SELECT <selectList> FROM "user_file" WHERE "user_file"."id" = ?` |
 | `existsByIDSQL` | `SELECT 1 FROM "user_file" WHERE "user_file"."id" = ?` |
-| `deleteByIDSQL` | `DELETE FROM "user_file" WHERE "user_file"."id" = ? RETURNING 1` |
+| `deleteByIDSQL` | `DELETE FROM "user_file" WHERE "user_file"."id" = ?` |
 | `insertSQL` | `INSERT INTO "user_file" ("id", "user_id", "file_id", "size", "count") VALUES (?, ?, ?, ?, ?) RETURNING <selectList>` |
 | `insertIfAbsentSQL` | `INSERT INTO "user_file" (…) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING <selectList>` |
 | `updateSQL` | `UPDATE "user_file" SET "user_id" = ?, "file_id" = ?, "size" = ?, "count" = ? WHERE "user_file"."id" = ? RETURNING <selectList>` |
@@ -890,7 +890,7 @@ Rendering rules:
    `upsertUpdatesOnConflict` records which of the two clauses was emitted: `true` for `DO UPDATE SET`, `false` for `DO NOTHING`. It is a requirement of `IdentifiedTableRecord` (`04-writes.md` §3.1), and `upsert` and `save` read it when the statement returns no row. The macro writes it from the decision that chose the clause and does not derive it from `updateSQL`: a table whose non-key columns are all `insert: false` and updatable has a real `UPDATE` in `updateSQL` and a `DO NOTHING` upsert, because no column is in both the insert list and the `SET` list (`Stamp`, `04-writes.md` §5.7).
 
    A column with a `.sql` default is the exception to `"excluded"."col"`: `excluded` holds the `COALESCE`d value, so a row whose property is `nil` would overwrite a stored `NULL` with the default. For a type that has such a column, `upsertSQL` numbers every placeholder (`?1 … ?n`, in binder order) and that column's source is its own parameter (`"created_at" = ?2`). The binder is unchanged: it still binds `n` values in order, and SQLite lets a numbered parameter appear twice. The conflict branch then writes exactly what `update(row)` would.
-7. `DELETE … RETURNING 1` so the caller learns whether a row existed without a change count.
+7. `deleteByIDSQL` has no `RETURNING` clause: `delete(_:id:)` reads SQLite's change count to learn whether a row existed (`04-writes.md` §6.8 rule 1). `RETURNING` costs 3 to 4 µs per statement inside SQLite (LoomBench, 2026-12-26), and a delete has no row to return.
 8. The macro never renders a user-supplied `default: .sql(…)` through binding; it is trusted SQL from source code, inlined once in DDL and in `COALESCE`.
 
 ## 6. Semantics and edge cases

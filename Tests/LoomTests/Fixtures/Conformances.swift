@@ -133,7 +133,7 @@ extension Hashed: Loom.TableRecord {
 
 extension Hashed: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "hashed" WHERE "hashed"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "hashed" WHERE "hashed"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "hashed" SET "name" = ? WHERE "hashed"."id" = ? RETURNING "hashed"."id", "hashed"."name""#
   static func updateBinder(_ row: Hashed) -> LoomCore.Database.ManagedBinder {
@@ -272,7 +272,7 @@ extension CaseBlind: Loom.TableRecord {
 
 extension CaseBlind: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "case_blind" WHERE "case_blind"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "case_blind" WHERE "case_blind"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "case_blind" SET "name" = ? WHERE "case_blind"."id" = ? RETURNING "case_blind"."id", "case_blind"."name""#
   static func updateBinder(_ row: CaseBlind) -> LoomCore.Database.ManagedBinder {
@@ -407,7 +407,7 @@ extension CaseBlindElsewhere: Loom.TableRecord {
 
 extension CaseBlindElsewhere: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "case_blind_elsewhere" WHERE "case_blind_elsewhere"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "case_blind_elsewhere" WHERE "case_blind_elsewhere"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "case_blind_elsewhere" SET "name" = ? WHERE "case_blind_elsewhere"."id" = ? RETURNING "case_blind_elsewhere"."id", "case_blind_elsewhere"."name""#
   static func updateBinder(_ row: CaseBlindElsewhere) -> LoomCore.Database.ManagedBinder {
@@ -548,7 +548,7 @@ extension CaseBlindUnstated: Loom.TableRecord {
 
 extension CaseBlindUnstated: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "case_blind_unstated" WHERE "case_blind_unstated"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "case_blind_unstated" WHERE "case_blind_unstated"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "case_blind_unstated" SET "name" = ? WHERE "case_blind_unstated"."id" = ? RETURNING "case_blind_unstated"."id", "case_blind_unstated"."name""#
   static func updateBinder(_ row: CaseBlindUnstated) -> LoomCore.Database.ManagedBinder {
@@ -667,7 +667,7 @@ extension IdentifiablePlain: Loom.TableRecord {
 
 extension IdentifiablePlain: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "identifiable_plain" WHERE "identifiable_plain"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "identifiable_plain" WHERE "identifiable_plain"."id" = ?"#
   static let updateSQL: String =
     #"SELECT "identifiable_plain"."id" FROM "identifiable_plain" WHERE "identifiable_plain"."id" = ?"#
   static func updateBinder(_ row: IdentifiablePlain) -> LoomCore.Database.ManagedBinder {
@@ -785,7 +785,7 @@ extension IdentifiableInherited: Loom.TableRecord {
 
 extension IdentifiableInherited: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "identifiable_inherited" WHERE "identifiable_inherited"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "identifiable_inherited" WHERE "identifiable_inherited"."id" = ?"#
   static let updateSQL: String =
     #"SELECT "identifiable_inherited"."id" FROM "identifiable_inherited" WHERE "identifiable_inherited"."id" = ?"#
   static func updateBinder(_ row: IdentifiableInherited) -> LoomCore.Database.ManagedBinder {
@@ -908,7 +908,7 @@ extension IdentifiableSameFile: Loom.TableRecord {
 
 extension IdentifiableSameFile: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "identifiable_same_file" WHERE "identifiable_same_file"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "identifiable_same_file" WHERE "identifiable_same_file"."id" = ?"#
   static let updateSQL: String =
     #"SELECT "identifiable_same_file"."id" FROM "identifiable_same_file" WHERE "identifiable_same_file"."id" = ?"#
   static func updateBinder(_ row: IdentifiableSameFile) -> LoomCore.Database.ManagedBinder {
@@ -1026,7 +1026,7 @@ extension IdentifiableOtherFile: Loom.TableRecord {
 
 extension IdentifiableOtherFile: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "identifiable_other_file" WHERE "identifiable_other_file"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "identifiable_other_file" WHERE "identifiable_other_file"."id" = ?"#
   static let updateSQL: String =
     #"SELECT "identifiable_other_file"."id" FROM "identifiable_other_file" WHERE "identifiable_other_file"."id" = ?"#
   static func updateBinder(_ row: IdentifiableOtherFile) -> LoomCore.Database.ManagedBinder {

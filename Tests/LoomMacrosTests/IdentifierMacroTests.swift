@@ -351,7 +351,7 @@ final class IdentifierMacroTests: XCTestCase {
 
       extension Country: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "country" WHERE "country"."code" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "country" WHERE "country"."code" = ?"#
         static let updateSQL: String =
           #"UPDATE "country" SET "name" = ? WHERE "country"."code" = ? RETURNING "country"."code", "country"."name""#
         static func updateBinder(_ row: Country) -> LoomCore.Database.ManagedBinder {
@@ -901,11 +901,11 @@ final class IdentifierMacroTests: XCTestCase {
         XCTAssertNotNil(line, "\(statement) with \(predicate)")
       }
     }
-    assertContains(expansion, #"DELETE FROM "user" WHERE "user"."id" = ? RETURNING 1"#)
+    assertContains(expansion, #"DELETE FROM "user" WHERE "user"."id" = ?"#)
     assertContains(expansion, #"WHERE "user"."id" = ? RETURNING "user"."id", "user"."name""#)
     assertContains(
       expansion,
-      #"DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ? RETURNING 1"#
+      #"DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ?"#
     )
     assertContains(expansion, #"WHERE "membership"."user_id" = ? AND "membership"."group_id" = ? RETURNING"#)
   }
@@ -1219,7 +1219,7 @@ final class IdentifierMacroTests: XCTestCase {
       expansion,
       ##"""
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "user_file" WHERE "user_file"."id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "user_file" WHERE "user_file"."id" = ?"#
       """##
     )
     assertContains(
@@ -1227,7 +1227,7 @@ final class IdentifierMacroTests: XCTestCase {
       #"SELECT "user_file"."id", "user_file"."user_id", "user_file"."file_id", "user_file"."size", "user_file"."count" FROM "user_file" WHERE "user_file"."id" = ?"#
     )
     assertContains(expansion, #"SELECT 1 FROM "user_file" WHERE "user_file"."id" = ?"#)
-    assertContains(expansion, #"DELETE FROM "user_file" WHERE "user_file"."id" = ? RETURNING 1"#)
+    assertContains(expansion, #"DELETE FROM "user_file" WHERE "user_file"."id" = ?"#)
     assertAbsent(expansion, "rowID(of")
   }
 }

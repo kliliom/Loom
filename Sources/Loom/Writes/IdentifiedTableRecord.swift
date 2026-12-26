@@ -32,6 +32,7 @@ public protocol IdentifiedTableRecord: TableRecord, Identified {
   /// `RAISE(IGNORE)`, which is reported as `LoomORMError.unsupported`.
   static var upsertUpdatesOnConflict: Bool { get }
 
-  /// `DELETE FROM "t" WHERE <primaryKeyPredicate> RETURNING 1`.
+  /// `DELETE FROM "t" WHERE <primaryKeyPredicate>`. It has no `RETURNING` clause: `delete(_:id:)`
+  /// reads SQLite's change count to learn whether a row was deleted.
   static var deleteByIDSQL: String { get }
 }

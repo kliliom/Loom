@@ -20,7 +20,7 @@ extension Database {
     return rows
   }
 
-  /// Executes a statement that yields one integer column per row (`RETURNING 1`, `SELECT 1`)
+  /// Executes a statement that yields one integer column per row (`SELECT 1`)
   /// and returns the number of rows.
   func rowCount(_ sql: String, binder: ManagedBinder) async throws -> Int {
     let count = try await cached {
@@ -28,6 +28,16 @@ extension Database {
         try Int.column(of: stmt, at: &index)
       }
     }.count
+    warnIfOpenedWithoutConfiguration()
+    return count
+  }
+
+  /// Executes a statement without `RETURNING` and returns the number of rows it changed
+  /// (`sqlite3_changes64()`), read in the same synchronous stretch as the statement.
+  func changeCount(_ sql: String, binder: @escaping ManagedBinder) async throws -> Int {
+    let count = try await cached {
+      try await execReturningChangeCount(SQLStatement(sql: sql, binders: [binder]))
+    }
     warnIfOpenedWithoutConfiguration()
     return count
   }

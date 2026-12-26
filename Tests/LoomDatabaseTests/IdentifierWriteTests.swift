@@ -90,7 +90,7 @@ import Testing
     #expect(
       recording == [
         #"DELETE FROM "membership" WHERE ("membership"."user_id", "membership"."group_id") IN "#
-          + "(VALUES (?, ?), (?, ?), (?, ?), (?, ?)) RETURNING 1"
+          + "(VALUES (?, ?), (?, ?), (?, ?), (?, ?))"
       ]
     )
     #expect(try await db.find(Membership.self, ids: memberships.map(\.id)) == [memberships[1], memberships[3]])
@@ -282,7 +282,7 @@ import Testing
     #expect(recording.count == 9)
   }
 
-  /// `02` §6.7 rule 5: the sum of the `RETURNING 1` rows; one chunk is one autocommit statement.
+  /// `02` §6.7 rule 5: the sum of the change counts; one chunk is one autocommit statement.
   @Test func deleteIDsReturnsCount() async throws {
     let db = try await SpSupport.open()
     defer { db.close() }
@@ -814,7 +814,7 @@ enum SpSupport {
 
   /// The text of `delete(User.self, ids:)` for a list of `count`.
   nonisolated static func userDelete(_ count: Int) -> String {
-    #"DELETE FROM "user" WHERE "user"."id" IN (\#(list(count))) RETURNING 1"#
+    #"DELETE FROM "user" WHERE "user"."id" IN (\#(list(count)))"#
   }
 
   nonisolated private static func list(_ count: Int) -> String {

@@ -285,11 +285,11 @@ import Testing
     )
     #expect(
       InListSQL.delete(Membership.self, columns: Membership.primaryKeyColumns, count: 2)
-        == #"DELETE FROM "membership" WHERE ("membership"."user_id", "membership"."group_id") IN (VALUES (?, ?), (?, ?)) RETURNING 1"#
+        == #"DELETE FROM "membership" WHERE ("membership"."user_id", "membership"."group_id") IN (VALUES (?, ?), (?, ?))"#
     )
     #expect(
       InListSQL.delete(User.self, columns: ["id"], count: 1)
-        == #"DELETE FROM "user" WHERE "user"."id" IN (?) RETURNING 1"#
+        == #"DELETE FROM "user" WHERE "user"."id" IN (?)"#
     )
   }
 

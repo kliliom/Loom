@@ -502,7 +502,7 @@ The statements for reads and writes by key are string constants, rendered once a
 | `insertIfAbsentSQL` | The same with `ON CONFLICT DO NOTHING` before `RETURNING` |
 | `updateSQL` | `UPDATE "user_file" SET "user_id" = ?, "file_id" = ?, "size" = ?, "count" = ? WHERE "user_file"."id" = ? RETURNING <selectList>` |
 | `upsertSQL` | `INSERT … VALUES (?, ?, ?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "user_id" = "excluded"."user_id", … RETURNING <selectList>` |
-| `deleteByIDSQL` | `DELETE FROM "user_file" WHERE "user_file"."id" = ? RETURNING 1` |
+| `deleteByIDSQL` | `DELETE FROM "user_file" WHERE "user_file"."id" = ?` |
 
 The rules behind these texts:
 

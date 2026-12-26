@@ -23,7 +23,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "user" WHERE "user"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "user" WHERE "user"."id" = ?"#,
     updateSQL: #"UPDATE "user" SET "name" = ? WHERE "user"."id" = ? RETURNING "user"."id", "user"."name""#,
     upsertSQL: #"INSERT INTO "user" ("id", "name") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "name" = "excluded"."name" RETURNING "user"."id", "user"."name""#,
     upsertUpdatesOnConflict: true
@@ -44,7 +44,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "file" WHERE "file"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "file" WHERE "file"."id" = ?"#,
     updateSQL: #"UPDATE "file" SET "path" = ? WHERE "file"."id" = ? RETURNING "file"."id", "file"."path""#,
     upsertSQL: #"INSERT INTO "file" ("id", "path") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "path" = "excluded"."path" RETURNING "file"."id", "file"."path""#,
     upsertUpdatesOnConflict: true
@@ -65,7 +65,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["user_file_id>UserFile:false"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "attributes" WHERE "attributes"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "attributes" WHERE "attributes"."id" = ?"#,
     updateSQL: #"UPDATE "attributes" SET "user_file_id" = ?, "key" = ?, "value" = ? WHERE "attributes"."id" = ? RETURNING "attributes"."id", "attributes"."user_file_id", "attributes"."key", "attributes"."value""#,
     upsertSQL: #"INSERT INTO "attributes" ("id", "user_file_id", "key", "value") VALUES (?, ?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "user_file_id" = "excluded"."user_file_id", "key" = "excluded"."key", "value" = "excluded"."value" RETURNING "attributes"."id", "attributes"."user_file_id", "attributes"."key", "attributes"."value""#,
     upsertUpdatesOnConflict: true
@@ -86,7 +86,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["user_id>User:false", "file_id>File:false"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "user_file" WHERE "user_file"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "user_file" WHERE "user_file"."id" = ?"#,
     updateSQL: #"UPDATE "user_file" SET "user_id" = ?, "file_id" = ?, "size" = ?, "count" = ? WHERE "user_file"."id" = ? RETURNING "user_file"."id", "user_file"."user_id", "user_file"."file_id", "user_file"."size", "user_file"."count""#,
     upsertSQL: #"INSERT INTO "user_file" ("id", "user_id", "file_id", "size", "count") VALUES (?, ?, ?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "user_id" = "excluded"."user_id", "file_id" = "excluded"."file_id", "size" = "excluded"."size", "count" = "excluded"."count" RETURNING "user_file"."id", "user_file"."user_id", "user_file"."file_id", "user_file"."size", "user_file"."count""#,
     upsertUpdatesOnConflict: true
@@ -128,7 +128,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: "revision",
-    deleteByIDSQL: #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ?"#,
     updateSQL: #"UPDATE "audit_log" SET "created_at" = ?, "payload" = ?, "revision" = "audit_log"."revision" + 1 WHERE "audit_log"."id" = ? AND "audit_log"."revision" = ? RETURNING "audit_log"."id", "audit_log"."created_at", "audit_log"."payload", "audit_log"."actor", "audit_log"."revision""#,
     upsertSQL: #"INSERT INTO "audit_log" ("id", "created_at", "payload", "actor", "revision") VALUES (?1, COALESCE(?2, CURRENT_TIMESTAMP), ?3, ?4, 0) ON CONFLICT ("id") DO UPDATE SET "created_at" = ?2, "payload" = "excluded"."payload", "revision" = "audit_log"."revision" + 1 RETURNING "audit_log"."id", "audit_log"."created_at", "audit_log"."payload", "audit_log"."actor", "audit_log"."revision""#,
     upsertUpdatesOnConflict: true
@@ -149,7 +149,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "group" WHERE "group"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "group" WHERE "group"."id" = ?"#,
     updateSQL: #"UPDATE "group" SET "name" = ? WHERE "group"."id" = ? RETURNING "group"."id", "group"."name""#,
     upsertSQL: #"INSERT INTO "group" ("id", "name") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "name" = "excluded"."name" RETURNING "group"."id", "group"."name""#,
     upsertUpdatesOnConflict: true
@@ -170,7 +170,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["user_id>User:false", "group_id>Group:false"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ?"#,
     updateSQL: #"UPDATE "membership" SET "role" = ? WHERE "membership"."user_id" = ? AND "membership"."group_id" = ? RETURNING "membership"."user_id", "membership"."group_id", "membership"."role""#,
     upsertSQL: #"INSERT INTO "membership" ("user_id", "group_id", "role") VALUES (?, ?, ?) ON CONFLICT ("user_id", "group_id") DO UPDATE SET "role" = "excluded"."role" RETURNING "membership"."user_id", "membership"."group_id", "membership"."role""#,
     upsertUpdatesOnConflict: true
@@ -191,7 +191,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "setting" WHERE "setting"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "setting" WHERE "setting"."id" = ?"#,
     updateSQL: #"UPDATE "setting" SET "value" = ? WHERE "setting"."id" = ? RETURNING "setting"."id", "setting"."value""#,
     upsertSQL: #"INSERT INTO "setting" ("id", "value") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "value" = "excluded"."value" RETURNING "setting"."id", "setting"."value""#,
     upsertUpdatesOnConflict: true
@@ -212,7 +212,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "counter" WHERE "counter"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "counter" WHERE "counter"."id" = ?"#,
     updateSQL: #"UPDATE "counter" SET "hits" = ? WHERE "counter"."id" = ? RETURNING "counter"."id", "counter"."hits""#,
     upsertSQL: #"INSERT INTO "counter" ("id", "hits") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "hits" = "excluded"."hits" RETURNING "counter"."id", "counter"."hits""#,
     upsertUpdatesOnConflict: true
@@ -275,7 +275,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["id>User:false"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "user_profile" WHERE "user_profile"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "user_profile" WHERE "user_profile"."id" = ?"#,
     updateSQL: #"UPDATE "user_profile" SET "bio" = ? WHERE "user_profile"."id" = ? RETURNING "user_profile"."id", "user_profile"."bio""#,
     upsertSQL: #"INSERT INTO "user_profile" ("id", "bio") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "bio" = "excluded"."bio" RETURNING "user_profile"."id", "user_profile"."bio""#,
     upsertUpdatesOnConflict: true
@@ -296,7 +296,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["user_id>User:false", "file_id>File:false"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "favorite" WHERE "favorite"."user_id" = ? AND "favorite"."file_id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "favorite" WHERE "favorite"."user_id" = ? AND "favorite"."file_id" = ?"#,
     updateSQL: #"SELECT "favorite"."user_id", "favorite"."file_id" FROM "favorite" WHERE "favorite"."user_id" = ? AND "favorite"."file_id" = ?"#,
     upsertSQL: #"INSERT INTO "favorite" ("user_id", "file_id") VALUES (?, ?) ON CONFLICT ("user_id", "file_id") DO NOTHING RETURNING "favorite"."user_id", "favorite"."file_id""#,
     upsertUpdatesOnConflict: false
@@ -317,7 +317,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "stamp" WHERE "stamp"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "stamp" WHERE "stamp"."id" = ?"#,
     updateSQL: #"UPDATE "stamp" SET "tag" = ? WHERE "stamp"."id" = ? RETURNING "stamp"."id", "stamp"."tag""#,
     upsertSQL: #"INSERT INTO "stamp" ("id") VALUES (?) ON CONFLICT ("id") DO NOTHING RETURNING "stamp"."id", "stamp"."tag""#,
     upsertUpdatesOnConflict: false
@@ -338,7 +338,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "coupon" WHERE "coupon"."code" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "coupon" WHERE "coupon"."code" = ?"#,
     updateSQL: #"UPDATE "coupon" SET "discount" = ? WHERE "coupon"."code" = ? RETURNING "coupon"."code", "coupon"."discount""#,
     upsertSQL: #"INSERT INTO "coupon" ("code", "discount") VALUES (?, ?) ON CONFLICT ("code") DO UPDATE SET "discount" = "excluded"."discount" RETURNING "coupon"."code", "coupon"."discount""#,
     upsertUpdatesOnConflict: true
@@ -359,7 +359,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "ticket" WHERE "ticket"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "ticket" WHERE "ticket"."id" = ?"#,
     updateSQL: #"UPDATE "ticket" SET "title" = ? WHERE "ticket"."id" = ? RETURNING "ticket"."id", "ticket"."title""#,
     upsertSQL: #"INSERT INTO "ticket" ("id", "title") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "title" = "excluded"."title" RETURNING "ticket"."id", "ticket"."title""#,
     upsertUpdatesOnConflict: true
@@ -380,7 +380,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "serial" WHERE "serial"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "serial" WHERE "serial"."id" = ?"#,
     updateSQL: #"UPDATE "serial" SET "label" = ? WHERE "serial"."id" = ? RETURNING "serial"."id", "serial"."label""#,
     upsertSQL: #"INSERT INTO "serial" ("id", "label") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "label" = "excluded"."label" RETURNING "serial"."id", "serial"."label""#,
     upsertUpdatesOnConflict: true
@@ -401,7 +401,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "ledger" WHERE "ledger"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "ledger" WHERE "ledger"."id" = ?"#,
     updateSQL: #"UPDATE "ledger" SET "note" = ? WHERE "ledger"."id" = ? RETURNING "ledger"."id", "ledger"."note""#,
     upsertSQL: #"INSERT INTO "ledger" ("id", "note") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "note" = "excluded"."note" RETURNING "ledger"."id", "ledger"."note""#,
     upsertUpdatesOnConflict: true
@@ -422,7 +422,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "slot" WHERE "slot"."index" = ? AND "slot"."stmt" = ? AND "slot"."result" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "slot" WHERE "slot"."index" = ? AND "slot"."stmt" = ? AND "slot"."result" = ?"#,
     updateSQL: #"UPDATE "slot" SET "value" = ? WHERE "slot"."index" = ? AND "slot"."stmt" = ? AND "slot"."result" = ? RETURNING "slot"."index", "slot"."stmt", "slot"."result", "slot"."value""#,
     upsertSQL: #"INSERT INTO "slot" ("index", "stmt", "result", "value") VALUES (?, ?, ?, ?) ON CONFLICT ("index", "stmt", "result") DO UPDATE SET "value" = "excluded"."value" RETURNING "slot"."index", "slot"."stmt", "slot"."result", "slot"."value""#,
     upsertUpdatesOnConflict: true
@@ -443,7 +443,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["parent_id>Node:true"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "node" WHERE "node"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "node" WHERE "node"."id" = ?"#,
     updateSQL: #"UPDATE "node" SET "parent_id" = ?, "name" = ? WHERE "node"."id" = ? RETURNING "node"."id", "node"."parent_id", "node"."name""#,
     upsertSQL: #"INSERT INTO "node" ("id", "parent_id", "name") VALUES (?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "parent_id" = "excluded"."parent_id", "name" = "excluded"."name" RETURNING "node"."id", "node"."parent_id", "node"."name""#,
     upsertUpdatesOnConflict: true
@@ -464,7 +464,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["parent_id>Twig:true", "root_id>Twig:true"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "twig" WHERE "twig"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "twig" WHERE "twig"."id" = ?"#,
     updateSQL: #"UPDATE "twig" SET "parent_id" = ?, "root_id" = ? WHERE "twig"."id" = ? RETURNING "twig"."id", "twig"."parent_id", "twig"."root_id""#,
     upsertSQL: #"INSERT INTO "twig" ("id", "parent_id", "root_id") VALUES (?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "parent_id" = "excluded"."parent_id", "root_id" = "excluded"."root_id" RETURNING "twig"."id", "twig"."parent_id", "twig"."root_id""#,
     upsertUpdatesOnConflict: true
@@ -485,7 +485,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "writer" WHERE "writer"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "writer" WHERE "writer"."id" = ?"#,
     updateSQL: #"UPDATE "writer" SET "name" = ? WHERE "writer"."id" = ? RETURNING "writer"."id", "writer"."name""#,
     upsertSQL: #"INSERT INTO "writer" ("id", "name") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "name" = "excluded"."name" RETURNING "writer"."id", "writer"."name""#,
     upsertUpdatesOnConflict: true
@@ -506,7 +506,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["author_id>Writer:false", "editor_id>Writer:true", "owner_id>User:false"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "document" WHERE "document"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "document" WHERE "document"."id" = ?"#,
     updateSQL: #"UPDATE "document" SET "author_id" = ?, "editor_id" = ?, "owner_id" = ?, "title" = ? WHERE "document"."id" = ? RETURNING "document"."id", "document"."author_id", "document"."editor_id", "document"."owner_id", "document"."title""#,
     upsertSQL: #"INSERT INTO "document" ("id", "author_id", "editor_id", "owner_id", "title") VALUES (?, ?, ?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "author_id" = "excluded"."author_id", "editor_id" = "excluded"."editor_id", "owner_id" = "excluded"."owner_id", "title" = "excluded"."title" RETURNING "document"."id", "document"."author_id", "document"."editor_id", "document"."owner_id", "document"."title""#,
     upsertUpdatesOnConflict: true
@@ -527,7 +527,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "reader" WHERE "reader"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "reader" WHERE "reader"."id" = ?"#,
     updateSQL: #"SELECT "reader"."id" FROM "reader" WHERE "reader"."id" = ?"#,
     upsertSQL: #"INSERT INTO "reader" ("id") VALUES (?) ON CONFLICT ("id") DO NOTHING RETURNING "reader"."id""#,
     upsertUpdatesOnConflict: false
@@ -548,7 +548,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["owner_id>User:true"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "attachment" WHERE "attachment"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "attachment" WHERE "attachment"."id" = ?"#,
     updateSQL: #"UPDATE "attachment" SET "owner_id" = ? WHERE "attachment"."id" = ? RETURNING "attachment"."id", "attachment"."owner_id""#,
     upsertSQL: #"INSERT INTO "attachment" ("id", "owner_id") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "owner_id" = "excluded"."owner_id" RETURNING "attachment"."id", "attachment"."owner_id""#,
     upsertUpdatesOnConflict: true
@@ -569,7 +569,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["file_id>File:false", "previous_file_id>File:true"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "revision" WHERE "revision"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "revision" WHERE "revision"."id" = ?"#,
     updateSQL: #"UPDATE "revision" SET "file_id" = ?, "previous_file_id" = ? WHERE "revision"."id" = ? RETURNING "revision"."id", "revision"."file_id", "revision"."previous_file_id""#,
     upsertSQL: #"INSERT INTO "revision" ("id", "file_id", "previous_file_id") VALUES (?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "file_id" = "excluded"."file_id", "previous_file_id" = "excluded"."previous_file_id" RETURNING "revision"."id", "revision"."file_id", "revision"."previous_file_id""#,
     upsertUpdatesOnConflict: true
@@ -590,7 +590,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "soft_link" WHERE "soft_link"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "soft_link" WHERE "soft_link"."id" = ?"#,
     updateSQL: #"UPDATE "soft_link" SET "file_id" = ?, "user_id" = ?, "collector_id" = ? WHERE "soft_link"."id" = ? RETURNING "soft_link"."id", "soft_link"."file_id", "soft_link"."user_id", "soft_link"."collector_id""#,
     upsertSQL: #"INSERT INTO "soft_link" ("id", "file_id", "user_id", "collector_id") VALUES (?, ?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "file_id" = "excluded"."file_id", "user_id" = "excluded"."user_id", "collector_id" = "excluded"."collector_id" RETURNING "soft_link"."id", "soft_link"."file_id", "soft_link"."user_id", "soft_link"."collector_id""#,
     upsertUpdatesOnConflict: true
@@ -611,7 +611,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "collector" WHERE "collector"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "collector" WHERE "collector"."id" = ?"#,
     updateSQL: #"SELECT "collector"."id" FROM "collector" WHERE "collector"."id" = ?"#,
     upsertSQL: #"INSERT INTO "collector" ("id") VALUES (?) ON CONFLICT ("id") DO NOTHING RETURNING "collector"."id""#,
     upsertUpdatesOnConflict: false
@@ -632,7 +632,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "channel" WHERE "channel"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "channel" WHERE "channel"."id" = ?"#,
     updateSQL: #"UPDATE "channel" SET "name" = ? WHERE "channel"."id" = ? RETURNING "channel"."id", "channel"."name""#,
     upsertSQL: #"INSERT INTO "channel" ("id", "name") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "name" = "excluded"."name" RETURNING "channel"."id", "channel"."name""#,
     upsertUpdatesOnConflict: true
@@ -674,7 +674,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "owner" WHERE "owner"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "owner" WHERE "owner"."id" = ?"#,
     updateSQL: #"UPDATE "owner" SET "name" = ? WHERE "owner"."id" = ? RETURNING "owner"."id", "owner"."name""#,
     upsertSQL: #"INSERT INTO "owner" ("id", "name") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "name" = "excluded"."name" RETURNING "owner"."id", "owner"."name""#,
     upsertUpdatesOnConflict: true
@@ -695,7 +695,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["owner_id>Owner:false"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "pet" WHERE "pet"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "pet" WHERE "pet"."id" = ?"#,
     updateSQL: #"UPDATE "pet" SET "owner_id" = ?, "mood" = ? WHERE "pet"."id" = ? RETURNING "pet"."id", "pet"."owner_id", "pet"."mood""#,
     upsertSQL: #"INSERT INTO "pet" ("id", "owner_id", "mood") VALUES (?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "owner_id" = "excluded"."owner_id", "mood" = "excluded"."mood" RETURNING "pet"."id", "pet"."owner_id", "pet"."mood""#,
     upsertUpdatesOnConflict: true
@@ -716,7 +716,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["user_id>User:false", "group_id>Group:false"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "squad" WHERE "squad"."user_id" = ? AND "squad"."group_id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "squad" WHERE "squad"."user_id" = ? AND "squad"."group_id" = ?"#,
     updateSQL: #"SELECT "squad"."user_id", "squad"."group_id" FROM "squad" WHERE "squad"."user_id" = ? AND "squad"."group_id" = ?"#,
     upsertSQL: #"INSERT INTO "squad" ("user_id", "group_id") VALUES (?, ?) ON CONFLICT ("user_id", "group_id") DO NOTHING RETURNING "squad"."user_id", "squad"."group_id""#,
     upsertUpdatesOnConflict: false
@@ -737,7 +737,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["keyless_id>Keyless:false"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "keyless_child" WHERE "keyless_child"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "keyless_child" WHERE "keyless_child"."id" = ?"#,
     updateSQL: #"UPDATE "keyless_child" SET "keyless_id" = ?, "text" = ? WHERE "keyless_child"."id" = ? RETURNING "keyless_child"."id", "keyless_child"."keyless_id", "keyless_child"."text""#,
     upsertSQL: #"INSERT INTO "keyless_child" ("id", "keyless_id", "text") VALUES (?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "keyless_id" = "excluded"."keyless_id", "text" = "excluded"."text" RETURNING "keyless_child"."id", "keyless_child"."keyless_id", "keyless_child"."text""#,
     upsertUpdatesOnConflict: true
@@ -758,7 +758,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["owner_id>User:false"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "tag" WHERE "tag"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "tag" WHERE "tag"."id" = ?"#,
     updateSQL: #"UPDATE "tag" SET "owner_id" = ?, "label" = ?, "created_at" = ? WHERE "tag"."id" = ? RETURNING "tag"."id", "tag"."owner_id", "tag"."label", "tag"."created_at""#,
     upsertSQL: #"INSERT INTO "tag" ("id", "owner_id", "label", "created_at") VALUES (?, ?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "owner_id" = "excluded"."owner_id", "label" = "excluded"."label", "created_at" = "excluded"."created_at" RETURNING "tag"."id", "tag"."owner_id", "tag"."label", "tag"."created_at""#,
     upsertUpdatesOnConflict: true
@@ -779,7 +779,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: ["owner_id>User:true", "file_id>File:false"],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "coverage_item" WHERE "coverage_item"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "coverage_item" WHERE "coverage_item"."id" = ?"#,
     updateSQL: #"UPDATE "coverage_item" SET "code" = ?, "headline" = ?, "note" = ?, "quantity" = ?, "ratio" = ?, "created_at" = ?, "owner_id" = ?, "file_id" = ?, "legacy_id" = ?, "rank" = ?, "score" = ? WHERE "coverage_item"."id" = ? RETURNING "coverage_item"."id", "coverage_item"."code", "coverage_item"."headline", "coverage_item"."note", "coverage_item"."quantity", "coverage_item"."ratio", "coverage_item"."created_at", "coverage_item"."owner_id", "coverage_item"."file_id", "coverage_item"."legacy_id", "coverage_item"."rank", "coverage_item"."score""#,
     upsertSQL: #"INSERT INTO "coverage_item" ("id", "code", "headline", "note", "quantity", "ratio", "created_at", "owner_id", "file_id", "legacy_id", "rank", "score") VALUES (?1, ?2, ?3, ?4, ?5, ?6, COALESCE(?7, CURRENT_TIMESTAMP), ?8, ?9, ?10, ?11, ?12) ON CONFLICT ("id") DO UPDATE SET "code" = "excluded"."code", "headline" = "excluded"."headline", "note" = "excluded"."note", "quantity" = "excluded"."quantity", "ratio" = "excluded"."ratio", "created_at" = ?7, "owner_id" = "excluded"."owner_id", "file_id" = "excluded"."file_id", "legacy_id" = "excluded"."legacy_id", "rank" = "excluded"."rank", "score" = "excluded"."score" RETURNING "coverage_item"."id", "coverage_item"."code", "coverage_item"."headline", "coverage_item"."note", "coverage_item"."quantity", "coverage_item"."ratio", "coverage_item"."created_at", "coverage_item"."owner_id", "coverage_item"."file_id", "coverage_item"."legacy_id", "coverage_item"."rank", "coverage_item"."score""#,
     upsertUpdatesOnConflict: true
@@ -800,7 +800,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "loose" WHERE "loose"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "loose" WHERE "loose"."id" = ?"#,
     updateSQL: #"UPDATE "loose" SET "raw" = ?, "label" = ? WHERE "loose"."id" = ? RETURNING "loose"."id", "loose"."raw", "loose"."label""#,
     upsertSQL: #"INSERT INTO "loose" ("id", "raw", "label") VALUES (?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "raw" = "excluded"."raw", "label" = "excluded"."label" RETURNING "loose"."id", "loose"."raw", "loose"."label""#,
     upsertUpdatesOnConflict: true
@@ -821,7 +821,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "defaults_row" WHERE "defaults_row"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "defaults_row" WHERE "defaults_row"."id" = ?"#,
     updateSQL: #"UPDATE "defaults_row" SET "zero" = ?, "minus_five" = ?, "yes" = ?, "no" = ?, "one" = ?, "minus_half" = ?, "small" = ?, "large" = ?, "quoted" = ?, "empty" = ?, "status" = ?, "bytes" = ?, "uuid" = ?, "epoch" = ?, "epoch_text" = ?, "tags" = ?, "counts" = ?, "uuid_text" = ?, "epoch_millis" = ?, "fixed" = ? WHERE "defaults_row"."id" = ? RETURNING "defaults_row"."id", "defaults_row"."zero", "defaults_row"."minus_five", "defaults_row"."yes", "defaults_row"."no", "defaults_row"."one", "defaults_row"."minus_half", "defaults_row"."small", "defaults_row"."large", "defaults_row"."quoted", "defaults_row"."empty", "defaults_row"."status", "defaults_row"."bytes", "defaults_row"."uuid", "defaults_row"."epoch", "defaults_row"."epoch_text", "defaults_row"."tags", "defaults_row"."counts", "defaults_row"."uuid_text", "defaults_row"."epoch_millis", "defaults_row"."fixed""#,
     upsertSQL: #"INSERT INTO "defaults_row" ("id", "zero", "minus_five", "yes", "no", "one", "minus_half", "small", "large", "quoted", "empty", "status", "bytes", "uuid", "epoch", "epoch_text", "tags", "counts", "uuid_text", "epoch_millis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "zero" = "excluded"."zero", "minus_five" = "excluded"."minus_five", "yes" = "excluded"."yes", "no" = "excluded"."no", "one" = "excluded"."one", "minus_half" = "excluded"."minus_half", "small" = "excluded"."small", "large" = "excluded"."large", "quoted" = "excluded"."quoted", "empty" = "excluded"."empty", "status" = "excluded"."status", "bytes" = "excluded"."bytes", "uuid" = "excluded"."uuid", "epoch" = "excluded"."epoch", "epoch_text" = "excluded"."epoch_text", "tags" = "excluded"."tags", "counts" = "excluded"."counts", "uuid_text" = "excluded"."uuid_text", "epoch_millis" = "excluded"."epoch_millis" RETURNING "defaults_row"."id", "defaults_row"."zero", "defaults_row"."minus_five", "defaults_row"."yes", "defaults_row"."no", "defaults_row"."one", "defaults_row"."minus_half", "defaults_row"."small", "defaults_row"."large", "defaults_row"."quoted", "defaults_row"."empty", "defaults_row"."status", "defaults_row"."bytes", "defaults_row"."uuid", "defaults_row"."epoch", "defaults_row"."epoch_text", "defaults_row"."tags", "defaults_row"."counts", "defaults_row"."uuid_text", "defaults_row"."epoch_millis", "defaults_row"."fixed""#,
     upsertUpdatesOnConflict: true
@@ -842,7 +842,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "represented" WHERE "represented"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "represented" WHERE "represented"."id" = ?"#,
     updateSQL: #"UPDATE "represented" SET "token" = ?, "optional_token" = ?, "seen_at" = ?, "left_at" = ?, "created_at" = ?, "payload" = ?, "number" = ?, "ratio" = ? WHERE "represented"."id" = ? RETURNING "represented"."id", "represented"."token", "represented"."optional_token", "represented"."seen_at", "represented"."left_at", "represented"."created_at", "represented"."payload", "represented"."number", "represented"."ratio""#,
     upsertSQL: #"INSERT INTO "represented" ("id", "token", "optional_token", "seen_at", "left_at", "created_at", "payload", "number", "ratio") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "token" = "excluded"."token", "optional_token" = "excluded"."optional_token", "seen_at" = "excluded"."seen_at", "left_at" = "excluded"."left_at", "created_at" = "excluded"."created_at", "payload" = "excluded"."payload", "number" = "excluded"."number", "ratio" = "excluded"."ratio" RETURNING "represented"."id", "represented"."token", "represented"."optional_token", "represented"."seen_at", "represented"."left_at", "represented"."created_at", "represented"."payload", "represented"."number", "represented"."ratio""#,
     upsertUpdatesOnConflict: true
@@ -863,7 +863,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "every_type" WHERE "every_type"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "every_type" WHERE "every_type"."id" = ?"#,
     updateSQL: #"UPDATE "every_type" SET "int" = ?, "int32" = ?, "int64" = ?, "bool" = ?, "float" = ?, "double" = ?, "string" = ?, "data" = ?, "uuid" = ?, "date" = ?, "text_date" = ?, "optional_int" = ?, "optional_string" = ?, "optional_data" = ?, "status" = ?, "optional_status" = ?, "tags" = ?, "counts" = ?, "mood" = ?, "file_id" = ? WHERE "every_type"."id" = ? RETURNING "every_type"."id", "every_type"."int", "every_type"."int32", "every_type"."int64", "every_type"."bool", "every_type"."float", "every_type"."double", "every_type"."string", "every_type"."data", "every_type"."uuid", "every_type"."date", "every_type"."text_date", "every_type"."optional_int", "every_type"."optional_string", "every_type"."optional_data", "every_type"."status", "every_type"."optional_status", "every_type"."tags", "every_type"."counts", "every_type"."mood", "every_type"."file_id""#,
     upsertSQL: #"INSERT INTO "every_type" ("id", "int", "int32", "int64", "bool", "float", "double", "string", "data", "uuid", "date", "text_date", "optional_int", "optional_string", "optional_data", "status", "optional_status", "tags", "counts", "mood", "file_id") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "int" = "excluded"."int", "int32" = "excluded"."int32", "int64" = "excluded"."int64", "bool" = "excluded"."bool", "float" = "excluded"."float", "double" = "excluded"."double", "string" = "excluded"."string", "data" = "excluded"."data", "uuid" = "excluded"."uuid", "date" = "excluded"."date", "text_date" = "excluded"."text_date", "optional_int" = "excluded"."optional_int", "optional_string" = "excluded"."optional_string", "optional_data" = "excluded"."optional_data", "status" = "excluded"."status", "optional_status" = "excluded"."optional_status", "tags" = "excluded"."tags", "counts" = "excluded"."counts", "mood" = "excluded"."mood", "file_id" = "excluded"."file_id" RETURNING "every_type"."id", "every_type"."int", "every_type"."int32", "every_type"."int64", "every_type"."bool", "every_type"."float", "every_type"."double", "every_type"."string", "every_type"."data", "every_type"."uuid", "every_type"."date", "every_type"."text_date", "every_type"."optional_int", "every_type"."optional_string", "every_type"."optional_data", "every_type"."status", "every_type"."optional_status", "every_type"."tags", "every_type"."counts", "every_type"."mood", "every_type"."file_id""#,
     upsertUpdatesOnConflict: true
@@ -884,7 +884,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "initial_values" WHERE "initial_values"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "initial_values" WHERE "initial_values"."id" = ?"#,
     updateSQL: #"UPDATE "initial_values" SET "count" = ?, "tags" = ?, "note" = ?, "kind" = ? WHERE "initial_values"."id" = ? RETURNING "initial_values"."id", "initial_values"."count", "initial_values"."tags", "initial_values"."note", "initial_values"."kind""#,
     upsertSQL: #"INSERT INTO "initial_values" ("id", "count", "tags", "note", "kind") VALUES (?, ?, ?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "count" = "excluded"."count", "tags" = "excluded"."tags", "note" = "excluded"."note", "kind" = "excluded"."kind" RETURNING "initial_values"."id", "initial_values"."count", "initial_values"."tags", "initial_values"."note", "initial_values"."kind""#,
     upsertUpdatesOnConflict: true
@@ -905,7 +905,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "tally" WHERE "tally"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "tally" WHERE "tally"."id" = ?"#,
     updateSQL: #"UPDATE "tally" SET "count" = ? WHERE "tally"."id" = ? RETURNING "tally"."id", "tally"."count""#,
     upsertSQL: #"INSERT INTO "tally" ("id", "count") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "count" = "excluded"."count" RETURNING "tally"."id", "tally"."count""#,
     upsertUpdatesOnConflict: true
@@ -926,7 +926,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "hygiene" WHERE "hygiene"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "hygiene" WHERE "hygiene"."id" = ?"#,
     updateSQL: #"UPDATE "hygiene" SET "result" = ?, "qualifier" = ?, "index" = ?, "stmt" = ?, "value" = ?, "row" = ?, "draft" = ?, "table_name" = ?, "schema" = ? WHERE "hygiene"."id" = ? RETURNING "hygiene"."id", "hygiene"."result", "hygiene"."qualifier", "hygiene"."index", "hygiene"."stmt", "hygiene"."value", "hygiene"."row", "hygiene"."draft", "hygiene"."table_name", "hygiene"."schema""#,
     upsertSQL: #"INSERT INTO "hygiene" ("id", "result", "qualifier", "index", "stmt", "value", "row", "draft", "table_name", "schema") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "result" = "excluded"."result", "qualifier" = "excluded"."qualifier", "index" = "excluded"."index", "stmt" = "excluded"."stmt", "value" = "excluded"."value", "row" = "excluded"."row", "draft" = "excluded"."draft", "table_name" = "excluded"."table_name", "schema" = "excluded"."schema" RETURNING "hygiene"."id", "hygiene"."result", "hygiene"."qualifier", "hygiene"."index", "hygiene"."stmt", "hygiene"."value", "hygiene"."row", "hygiene"."draft", "hygiene"."table_name", "hygiene"."schema""#,
     upsertUpdatesOnConflict: true
@@ -947,7 +947,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: "v",
-    deleteByIDSQL: #"DELETE FROM "marker" WHERE "marker"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "marker" WHERE "marker"."id" = ?"#,
     updateSQL: #"UPDATE "marker" SET "v" = "marker"."v" + 1 WHERE "marker"."id" = ? AND "marker"."v" = ? RETURNING "marker"."id", "marker"."v""#,
     upsertSQL: #"INSERT INTO "marker" ("id", "v") VALUES (?, 0) ON CONFLICT ("id") DO UPDATE SET "v" = "marker"."v" + 1 RETURNING "marker"."id", "marker"."v""#,
     upsertUpdatesOnConflict: true
@@ -968,7 +968,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "hashed" WHERE "hashed"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "hashed" WHERE "hashed"."id" = ?"#,
     updateSQL: #"UPDATE "hashed" SET "name" = ? WHERE "hashed"."id" = ? RETURNING "hashed"."id", "hashed"."name""#,
     upsertSQL: #"INSERT INTO "hashed" ("id", "name") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "name" = "excluded"."name" RETURNING "hashed"."id", "hashed"."name""#,
     upsertUpdatesOnConflict: true
@@ -989,7 +989,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "case_blind" WHERE "case_blind"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "case_blind" WHERE "case_blind"."id" = ?"#,
     updateSQL: #"UPDATE "case_blind" SET "name" = ? WHERE "case_blind"."id" = ? RETURNING "case_blind"."id", "case_blind"."name""#,
     upsertSQL: #"INSERT INTO "case_blind" ("id", "name") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "name" = "excluded"."name" RETURNING "case_blind"."id", "case_blind"."name""#,
     upsertUpdatesOnConflict: true
@@ -1010,7 +1010,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "case_blind_elsewhere" WHERE "case_blind_elsewhere"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "case_blind_elsewhere" WHERE "case_blind_elsewhere"."id" = ?"#,
     updateSQL: #"UPDATE "case_blind_elsewhere" SET "name" = ? WHERE "case_blind_elsewhere"."id" = ? RETURNING "case_blind_elsewhere"."id", "case_blind_elsewhere"."name""#,
     upsertSQL: #"INSERT INTO "case_blind_elsewhere" ("id", "name") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "name" = "excluded"."name" RETURNING "case_blind_elsewhere"."id", "case_blind_elsewhere"."name""#,
     upsertUpdatesOnConflict: true
@@ -1031,7 +1031,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "case_blind_unstated" WHERE "case_blind_unstated"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "case_blind_unstated" WHERE "case_blind_unstated"."id" = ?"#,
     updateSQL: #"UPDATE "case_blind_unstated" SET "name" = ? WHERE "case_blind_unstated"."id" = ? RETURNING "case_blind_unstated"."id", "case_blind_unstated"."name""#,
     upsertSQL: #"INSERT INTO "case_blind_unstated" ("id", "name") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "name" = "excluded"."name" RETURNING "case_blind_unstated"."id", "case_blind_unstated"."name""#,
     upsertUpdatesOnConflict: true
@@ -1052,7 +1052,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "identifiable_plain" WHERE "identifiable_plain"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "identifiable_plain" WHERE "identifiable_plain"."id" = ?"#,
     updateSQL: #"SELECT "identifiable_plain"."id" FROM "identifiable_plain" WHERE "identifiable_plain"."id" = ?"#,
     upsertSQL: #"INSERT INTO "identifiable_plain" ("id") VALUES (?) ON CONFLICT ("id") DO NOTHING RETURNING "identifiable_plain"."id""#,
     upsertUpdatesOnConflict: false
@@ -1073,7 +1073,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "identifiable_inherited" WHERE "identifiable_inherited"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "identifiable_inherited" WHERE "identifiable_inherited"."id" = ?"#,
     updateSQL: #"SELECT "identifiable_inherited"."id" FROM "identifiable_inherited" WHERE "identifiable_inherited"."id" = ?"#,
     upsertSQL: #"INSERT INTO "identifiable_inherited" ("id") VALUES (?) ON CONFLICT ("id") DO NOTHING RETURNING "identifiable_inherited"."id""#,
     upsertUpdatesOnConflict: false
@@ -1094,7 +1094,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "identifiable_same_file" WHERE "identifiable_same_file"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "identifiable_same_file" WHERE "identifiable_same_file"."id" = ?"#,
     updateSQL: #"SELECT "identifiable_same_file"."id" FROM "identifiable_same_file" WHERE "identifiable_same_file"."id" = ?"#,
     upsertSQL: #"INSERT INTO "identifiable_same_file" ("id") VALUES (?) ON CONFLICT ("id") DO NOTHING RETURNING "identifiable_same_file"."id""#,
     upsertUpdatesOnConflict: false
@@ -1115,7 +1115,7 @@ let expectedStatics: [ExpectedStatics] = [
     foreignKeys: [],
     isIdentifiedTable: true,
     versionColumn: nil,
-    deleteByIDSQL: #"DELETE FROM "identifiable_other_file" WHERE "identifiable_other_file"."id" = ? RETURNING 1"#,
+    deleteByIDSQL: #"DELETE FROM "identifiable_other_file" WHERE "identifiable_other_file"."id" = ?"#,
     updateSQL: #"SELECT "identifiable_other_file"."id" FROM "identifiable_other_file" WHERE "identifiable_other_file"."id" = ?"#,
     upsertSQL: #"INSERT INTO "identifiable_other_file" ("id") VALUES (?) ON CONFLICT ("id") DO NOTHING RETURNING "identifiable_other_file"."id""#,
     upsertUpdatesOnConflict: false

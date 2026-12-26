@@ -38,14 +38,15 @@ enum InListSQL {
     return sql
   }
 
-  /// `DELETE FROM "<table>" WHERE <the same predicate> RETURNING 1`.
+  /// `DELETE FROM "<table>" WHERE <the same predicate>`, without `RETURNING`: the caller reads the
+  /// change count.
   static func delete<R: Record>(_ record: R.Type, columns: [String], count: Int) -> String {
     let key = Key(isDelete: true, table: R.tableName, columns: columns, count: count, orderBy: [])
     if let sql = cache[key] {
       return sql
     }
     let table = quotedSQLIdentifier(R.tableName)
-    let sql = "DELETE FROM \(table) WHERE \(predicate(table: table, columns: columns, count: count)) RETURNING 1"
+    let sql = "DELETE FROM \(table) WHERE \(predicate(table: table, columns: columns, count: count))"
     cache[key] = sql
     return sql
   }

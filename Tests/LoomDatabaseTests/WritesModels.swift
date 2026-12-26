@@ -204,7 +204,7 @@ extension WrFlagNothing: Loom.TableRecord {
 
 extension WrFlagNothing: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "wr_flag" WHERE "wr_flag"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "wr_flag" WHERE "wr_flag"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "wr_flag" SET "tag" = ? WHERE "wr_flag"."id" = ? RETURNING "wr_flag"."id", "wr_flag"."tag""#
   static func updateBinder(_ row: WrFlagNothing) -> LoomCore.Database.ManagedBinder {
@@ -326,7 +326,7 @@ extension WrFlagUpdates: Loom.TableRecord {
 
 extension WrFlagUpdates: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "wr_flag" WHERE "wr_flag"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "wr_flag" WHERE "wr_flag"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "wr_flag" SET "tag" = ? WHERE "wr_flag"."id" = ? RETURNING "wr_flag"."id", "wr_flag"."tag""#
   static func updateBinder(_ row: WrFlagUpdates) -> LoomCore.Database.ManagedBinder {

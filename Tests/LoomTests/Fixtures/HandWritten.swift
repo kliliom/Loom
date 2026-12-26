@@ -144,7 +144,7 @@ extension Keyless: Loom.TableRecord {
 
 extension Keyless: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "keyless" WHERE "keyless"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "keyless" WHERE "keyless"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "keyless" SET "name" = ? WHERE "keyless"."id" = ? RETURNING "keyless"."id", "keyless"."name""#
   static func updateBinder(_ row: Keyless) -> LoomCore.Database.ManagedBinder {
@@ -316,7 +316,7 @@ extension MembershipNote: Loom.TableRecord {
 
 extension MembershipNote: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "membership_note" WHERE "membership_note"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "membership_note" WHERE "membership_note"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "membership_note" SET "user_id" = ?, "group_id" = ?, "text" = ? WHERE "membership_note"."id" = ? RETURNING "membership_note"."id", "membership_note"."user_id", "membership_note"."group_id", "membership_note"."text""#
   static func updateBinder(_ row: MembershipNote) -> LoomCore.Database.ManagedBinder {

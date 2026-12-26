@@ -332,7 +332,7 @@ extension UserFile: Loom.TableRecord {
 
 extension UserFile: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "user_file" WHERE "user_file"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "user_file" WHERE "user_file"."id" = ?"#
   // … updateSQL, updateBinder, upsertSQL, upsertUpdatesOnConflict (01 §4.1)
 }
 ```
@@ -582,7 +582,7 @@ extension Membership: Loom.TableRecord {
 
 extension Membership: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ?"#
   static let updateSQL: String =
     #"UPDATE "membership" SET "role" = ? WHERE "membership"."user_id" = ? AND "membership"."group_id" = ? RETURNING "membership"."user_id", "membership"."group_id", "membership"."role""#
   static func updateBinder(_ row: Membership) -> LoomCore.Database.ManagedBinder {
@@ -671,7 +671,7 @@ SELECT "user_file"."id", "user_file"."user_id", "user_file"."file_id", "user_fil
 -- existsByIDSQL
 SELECT 1 FROM "user_file" WHERE "user_file"."id" = ?
 -- deleteByIDSQL (IdentifiedTableRecord)
-DELETE FROM "user_file" WHERE "user_file"."id" = ? RETURNING 1
+DELETE FROM "user_file" WHERE "user_file"."id" = ?
 ```
 
 ### 5.2 `Membership` (composite key)
@@ -682,7 +682,7 @@ SELECT "membership"."user_id", "membership"."group_id", "membership"."role" FROM
 -- existsByIDSQL
 SELECT 1 FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ?
 -- deleteByIDSQL
-DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ? RETURNING 1
+DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ?
 ```
 
 ### 5.3 `find(ids:)` and `delete(ids:)` (rendered at runtime, see §6.7)
@@ -690,11 +690,11 @@ DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."grou
 ```sql
 -- UserFile, 3 ids → padded to list size 4 (last id repeated)
 SELECT "user_file"."id", "user_file"."user_id", "user_file"."file_id", "user_file"."size", "user_file"."count" FROM "user_file" WHERE "user_file"."id" IN (?, ?, ?, ?)
-DELETE FROM "user_file" WHERE "user_file"."id" IN (?, ?, ?, ?) RETURNING 1
+DELETE FROM "user_file" WHERE "user_file"."id" IN (?, ?, ?, ?)
 
 -- Membership, 2 ids → list size 2
 SELECT "membership"."user_id", "membership"."group_id", "membership"."role" FROM "membership" WHERE ("membership"."user_id", "membership"."group_id") IN (VALUES (?, ?), (?, ?))
-DELETE FROM "membership" WHERE ("membership"."user_id", "membership"."group_id") IN (VALUES (?, ?), (?, ?)) RETURNING 1
+DELETE FROM "membership" WHERE ("membership"."user_id", "membership"."group_id") IN (VALUES (?, ?), (?, ?))
 ```
 
 ### 5.4 DDL fragments (owned by `09-schema-and-migrations.md` §5.1, shown here on one line each for the key forms)
@@ -770,7 +770,7 @@ CREATE TABLE "user" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "name" TEXT NOT NUL
 2. The list is split into chunks of at most 500 ids. Each chunk is padded to the next size in `[1, 2, 4, 8, 16, 32, 64, 128, 256, 500]` by repeating its last id, so a table has at most ten `IN`-list SQL variants in the statement cache instead of five hundred. Duplicates inside an `IN` list are harmless.
 3. Single-column keys render `WHERE "t"."id" IN (?, ?, …)`; composite keys render `WHERE ("t"."a", "t"."b") IN (VALUES (?, ?), (?, ?), …)`: a row value on the left and a `VALUES` list as the subquery on the right, the form SQLite documents for row-value `IN` (row values, 3.15). A parenthesised list of row values, `IN ((?, ?), (?, ?))`, is accepted by SQLite 3.54 but is not in the documentation, which requires a subquery on the right; Loom does not render it. A `VALUES` list is not subject to the limit on compound `SELECT` terms (1 200 rows are accepted where a 1 200-term `UNION ALL` is refused), and the planner searches the key index once per row (`SEARCH membership USING INDEX sqlite_autoindex_membership_1 (user_id=? AND group_id=?)`, and the same search with `USING COVERING INDEX` for `DELETE … RETURNING`; checked on SQLite 3.54 with 2 and with 500 rows, on a table without `ANALYZE` statistics. With statistics that show the first key column to be nearly unique, the planner searches on that column alone and filters the second). Every key is bound through `EntityIdentifier.bind`, so one `?` group per id regardless of `columnCount`.
 4. `find(ids:)` runs all chunks and one `loadRelationships` over the union inside one `db.transaction(kind: .deferred)`, so the result is a consistent snapshot. When the calling task is already inside a transaction it opens nothing, not even a savepoint: it only reads, and the enclosing transaction already provides the snapshot (`03-query-dsl.md` §6.3 rule 19). One chunk of a type without relationships is a single statement and opens no transaction either. Results are keyed by `id` into a dictionary and emitted in input order; ids with no row are skipped.
-5. `delete(ids:)` returns the sum of `RETURNING 1` rows. One chunk is one autocommit statement. Several chunks run inside `write {}`: an immediate transaction, or a savepoint when the caller is already in one, so a failing chunk undoes the earlier ones.
+5. `delete(ids:)` returns the sum of the chunks' change counts (`execReturningChangeCount`; the statements have no `RETURNING` clause, `04` §6.8 rule 3). One chunk is one autocommit statement. Several chunks run inside `write {}`: an immediate transaction, or a savepoint when the caller is already in one, so a failing chunk undoes the earlier ones.
 6. The SQL text is built at runtime from `T.tableName`, `T.primaryKeyColumns` and `T.selectList` with `quotedSQLIdentifier` (`12-loomcore-changes.md` §3.6); it is cached per `(table, list size)`. One internal renderer produces every by-key `IN` statement of Loom: `find(ids:)`, `delete(ids:)` and the relationship batches of `05-relationships.md` §6.4 (`inListSQL`). The text of a `SELECT` over the key columns is therefore the same whoever asks: `find(File.self, ids:)` with two ids and the to-one batch that loads two `File` rows execute the same statement and share one cache entry. The exact shapes, with no parentheses around the `IN` predicate, are those of §5.3; a relationship batch over a foreign-key column differs only in the column it names and in its `ORDER BY` (`05-relationships.md` §5).
 
 ### 6.8 Typed-ID ergonomics
@@ -945,7 +945,7 @@ Rejected alternatives:
 
 - `insertFindUpdateDeleteByCompositeID` — round trip through `insert`, `find(Membership.self, id:)`, `update(row)`, `delete(Membership.self, id:)`.
 - `idIsHashable` — `Set<Membership.ID>`; `LiveRegistry` key equality.
-- `findIDsRowValueIN` — `find(ids:)` with 2 and with 501 ids; SQL text captured with `recordingExecutedSQL` (`12` §3.15) contains `IN (VALUES (?, ?), (?, ?))` and no `IN ((`; results in input order. `deleteIDsRowValueIN` — `delete(Membership.self, ids:)` with 3 ids (one unknown) returns `2` and records the same `VALUES` form with `RETURNING 1`.
+- `findIDsRowValueIN` — `find(ids:)` with 2 and with 501 ids; SQL text captured with `recordingExecutedSQL` (`12` §3.15) contains `IN (VALUES (?, ?), (?, ?))` and no `IN ((`; results in input order. `deleteIDsRowValueIN` — `delete(Membership.self, ids:)` with 3 ids (one unknown) returns `2` and records the same `VALUES` form without `RETURNING`.
 
 `FindByIDsTests` (`LoomTests`):
 

@@ -97,12 +97,10 @@ enum TestDatabase {
 
   /// `true` when a row was deleted.
   static func delete<T: IdentifiedTableRecord>(_ type: T.Type, id: T.ID, on db: Database) async throws -> Bool {
-    let deleted = try await db.query(
-      raw: T.deleteByIDSQL,
-      binder: { stmt, index in try id.bind(to: stmt, at: &index) },
-      stepper: { stmt, index, _ in try Int.column(of: stmt, at: &index) }
+    let deleted = try await db.execReturningChangeCount(
+      SQLStatement(sql: T.deleteByIDSQL, binders: [{ stmt, index in try id.bind(to: stmt, at: &index) }])
     )
-    return !deleted.isEmpty
+    return deleted > 0
   }
 
   /// The suite helper of `05-relationships.md` §11: `SELECT <selectList> FROM "<t>" [WHERE <sql>]

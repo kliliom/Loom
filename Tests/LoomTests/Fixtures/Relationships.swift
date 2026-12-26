@@ -161,7 +161,7 @@ extension Node: Loom.TableRecord {
 
 extension Node: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "node" WHERE "node"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "node" WHERE "node"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "node" SET "parent_id" = ?, "name" = ? WHERE "node"."id" = ? RETURNING "node"."id", "node"."parent_id", "node"."name""#
   static func updateBinder(_ row: Node) -> LoomCore.Database.ManagedBinder {
@@ -329,7 +329,7 @@ extension Twig: Loom.TableRecord {
 
 extension Twig: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "twig" WHERE "twig"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "twig" WHERE "twig"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "twig" SET "parent_id" = ?, "root_id" = ? WHERE "twig"."id" = ? RETURNING "twig"."id", "twig"."parent_id", "twig"."root_id""#
   static func updateBinder(_ row: Twig) -> LoomCore.Database.ManagedBinder {
@@ -484,7 +484,7 @@ extension Writer: Loom.TableRecord {
 
 extension Writer: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "writer" WHERE "writer"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "writer" WHERE "writer"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "writer" SET "name" = ? WHERE "writer"."id" = ? RETURNING "writer"."id", "writer"."name""#
   static func updateBinder(_ row: Writer) -> LoomCore.Database.ManagedBinder {
@@ -670,7 +670,7 @@ extension Document: Loom.TableRecord {
 
 extension Document: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "document" WHERE "document"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "document" WHERE "document"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "document" SET "author_id" = ?, "editor_id" = ?, "owner_id" = ?, "title" = ? WHERE "document"."id" = ? RETURNING "document"."id", "document"."author_id", "document"."editor_id", "document"."owner_id", "document"."title""#
   static func updateBinder(_ row: Document) -> LoomCore.Database.ManagedBinder {
@@ -810,7 +810,7 @@ extension Reader: Loom.TableRecord {
 
 extension Reader: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "reader" WHERE "reader"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "reader" WHERE "reader"."id" = ?"#
   static let updateSQL: String =
     #"SELECT "reader"."id" FROM "reader" WHERE "reader"."id" = ?"#
   static func updateBinder(_ row: Reader) -> LoomCore.Database.ManagedBinder {
@@ -961,7 +961,7 @@ extension Attachment: Loom.TableRecord {
 
 extension Attachment: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "attachment" WHERE "attachment"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "attachment" WHERE "attachment"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "attachment" SET "owner_id" = ? WHERE "attachment"."id" = ? RETURNING "attachment"."id", "attachment"."owner_id""#
   static func updateBinder(_ row: Attachment) -> LoomCore.Database.ManagedBinder {
@@ -1136,7 +1136,7 @@ extension Revision: Loom.TableRecord {
 
 extension Revision: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "revision" WHERE "revision"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "revision" WHERE "revision"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "revision" SET "file_id" = ?, "previous_file_id" = ? WHERE "revision"."id" = ? RETURNING "revision"."id", "revision"."file_id", "revision"."previous_file_id""#
   static func updateBinder(_ row: Revision) -> LoomCore.Database.ManagedBinder {
@@ -1326,7 +1326,7 @@ extension SoftLink: Loom.TableRecord {
 
 extension SoftLink: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "soft_link" WHERE "soft_link"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "soft_link" WHERE "soft_link"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "soft_link" SET "file_id" = ?, "user_id" = ?, "collector_id" = ? WHERE "soft_link"."id" = ? RETURNING "soft_link"."id", "soft_link"."file_id", "soft_link"."user_id", "soft_link"."collector_id""#
   static func updateBinder(_ row: SoftLink) -> LoomCore.Database.ManagedBinder {
@@ -1465,7 +1465,7 @@ extension Collector: Loom.TableRecord {
 
 extension Collector: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "collector" WHERE "collector"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "collector" WHERE "collector"."id" = ?"#
   static let updateSQL: String =
     #"SELECT "collector"."id" FROM "collector" WHERE "collector"."id" = ?"#
   static func updateBinder(_ row: Collector) -> LoomCore.Database.ManagedBinder {
@@ -1612,7 +1612,7 @@ extension Channel: Loom.TableRecord {
 
 extension Channel: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "channel" WHERE "channel"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "channel" WHERE "channel"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "channel" SET "name" = ? WHERE "channel"."id" = ? RETURNING "channel"."id", "channel"."name""#
   static func updateBinder(_ row: Channel) -> LoomCore.Database.ManagedBinder {
@@ -1872,7 +1872,7 @@ extension Owner: Loom.TableRecord {
 
 extension Owner: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "owner" WHERE "owner"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "owner" WHERE "owner"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "owner" SET "name" = ? WHERE "owner"."id" = ? RETURNING "owner"."id", "owner"."name""#
   static func updateBinder(_ row: Owner) -> LoomCore.Database.ManagedBinder {
@@ -2037,7 +2037,7 @@ extension Pet: Loom.TableRecord {
 
 extension Pet: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "pet" WHERE "pet"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "pet" WHERE "pet"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "pet" SET "owner_id" = ?, "mood" = ? WHERE "pet"."id" = ? RETURNING "pet"."id", "pet"."owner_id", "pet"."mood""#
   static func updateBinder(_ row: Pet) -> LoomCore.Database.ManagedBinder {
@@ -2209,7 +2209,7 @@ extension Squad: Loom.TableRecord {
 
 extension Squad: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "squad" WHERE "squad"."user_id" = ? AND "squad"."group_id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "squad" WHERE "squad"."user_id" = ? AND "squad"."group_id" = ?"#
   static let updateSQL: String =
     #"SELECT "squad"."user_id", "squad"."group_id" FROM "squad" WHERE "squad"."user_id" = ? AND "squad"."group_id" = ?"#
   static func updateBinder(_ row: Squad) -> LoomCore.Database.ManagedBinder {
@@ -2365,7 +2365,7 @@ extension KeylessChild: Loom.TableRecord {
 
 extension KeylessChild: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "keyless_child" WHERE "keyless_child"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "keyless_child" WHERE "keyless_child"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "keyless_child" SET "keyless_id" = ?, "text" = ? WHERE "keyless_child"."id" = ? RETURNING "keyless_child"."id", "keyless_child"."keyless_id", "keyless_child"."text""#
   static func updateBinder(_ row: KeylessChild) -> LoomCore.Database.ManagedBinder {

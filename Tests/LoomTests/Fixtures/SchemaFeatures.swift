@@ -170,7 +170,7 @@ extension Tag: Loom.TableRecord {
 
 extension Tag: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "tag" WHERE "tag"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "tag" WHERE "tag"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "tag" SET "owner_id" = ?, "label" = ?, "created_at" = ? WHERE "tag"."id" = ? RETURNING "tag"."id", "tag"."owner_id", "tag"."label", "tag"."created_at""#
   static func updateBinder(_ row: Tag) -> LoomCore.Database.ManagedBinder {
@@ -494,7 +494,7 @@ extension Coverage: Loom.TableRecord {
 
 extension Coverage: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "coverage_item" WHERE "coverage_item"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "coverage_item" WHERE "coverage_item"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "coverage_item" SET "code" = ?, "headline" = ?, "note" = ?, "quantity" = ?, "ratio" = ?, "created_at" = ?, "owner_id" = ?, "file_id" = ?, "legacy_id" = ?, "rank" = ?, "score" = ? WHERE "coverage_item"."id" = ? RETURNING "coverage_item"."id", "coverage_item"."code", "coverage_item"."headline", "coverage_item"."note", "coverage_item"."quantity", "coverage_item"."ratio", "coverage_item"."created_at", "coverage_item"."owner_id", "coverage_item"."file_id", "coverage_item"."legacy_id", "coverage_item"."rank", "coverage_item"."score""#
   static func updateBinder(_ row: Coverage) -> LoomCore.Database.ManagedBinder {
@@ -651,7 +651,7 @@ extension Loose: Loom.TableRecord {
 
 extension Loose: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "loose" WHERE "loose"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "loose" WHERE "loose"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "loose" SET "raw" = ?, "label" = ? WHERE "loose"."id" = ? RETURNING "loose"."id", "loose"."raw", "loose"."label""#
   static func updateBinder(_ row: Loose) -> LoomCore.Database.ManagedBinder {
@@ -1098,7 +1098,7 @@ extension Defaults: Loom.TableRecord {
 
 extension Defaults: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "defaults_row" WHERE "defaults_row"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "defaults_row" WHERE "defaults_row"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "defaults_row" SET "zero" = ?, "minus_five" = ?, "yes" = ?, "no" = ?, "one" = ?, "minus_half" = ?, "small" = ?, "large" = ?, "quoted" = ?, "empty" = ?, "status" = ?, "bytes" = ?, "uuid" = ?, "epoch" = ?, "epoch_text" = ?, "tags" = ?, "counts" = ?, "uuid_text" = ?, "epoch_millis" = ?, "fixed" = ? WHERE "defaults_row"."id" = ? RETURNING "defaults_row"."id", "defaults_row"."zero", "defaults_row"."minus_five", "defaults_row"."yes", "defaults_row"."no", "defaults_row"."one", "defaults_row"."minus_half", "defaults_row"."small", "defaults_row"."large", "defaults_row"."quoted", "defaults_row"."empty", "defaults_row"."status", "defaults_row"."bytes", "defaults_row"."uuid", "defaults_row"."epoch", "defaults_row"."epoch_text", "defaults_row"."tags", "defaults_row"."counts", "defaults_row"."uuid_text", "defaults_row"."epoch_millis", "defaults_row"."fixed""#
   static func updateBinder(_ row: Defaults) -> LoomCore.Database.ManagedBinder {
@@ -1377,7 +1377,7 @@ extension Represented: Loom.TableRecord {
 
 extension Represented: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "represented" WHERE "represented"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "represented" WHERE "represented"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "represented" SET "token" = ?, "optional_token" = ?, "seen_at" = ?, "left_at" = ?, "created_at" = ?, "payload" = ?, "number" = ?, "ratio" = ? WHERE "represented"."id" = ? RETURNING "represented"."id", "represented"."token", "represented"."optional_token", "represented"."seen_at", "represented"."left_at", "represented"."created_at", "represented"."payload", "represented"."number", "represented"."ratio""#
   static func updateBinder(_ row: Represented) -> LoomCore.Database.ManagedBinder {
@@ -1836,7 +1836,7 @@ extension EveryType: Loom.TableRecord {
 
 extension EveryType: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "every_type" WHERE "every_type"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "every_type" WHERE "every_type"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "every_type" SET "int" = ?, "int32" = ?, "int64" = ?, "bool" = ?, "float" = ?, "double" = ?, "string" = ?, "data" = ?, "uuid" = ?, "date" = ?, "text_date" = ?, "optional_int" = ?, "optional_string" = ?, "optional_data" = ?, "status" = ?, "optional_status" = ?, "tags" = ?, "counts" = ?, "mood" = ?, "file_id" = ? WHERE "every_type"."id" = ? RETURNING "every_type"."id", "every_type"."int", "every_type"."int32", "every_type"."int64", "every_type"."bool", "every_type"."float", "every_type"."double", "every_type"."string", "every_type"."data", "every_type"."uuid", "every_type"."date", "every_type"."text_date", "every_type"."optional_int", "every_type"."optional_string", "every_type"."optional_data", "every_type"."status", "every_type"."optional_status", "every_type"."tags", "every_type"."counts", "every_type"."mood", "every_type"."file_id""#
   static func updateBinder(_ row: EveryType) -> LoomCore.Database.ManagedBinder {
@@ -2047,7 +2047,7 @@ extension InitialValues: Loom.TableRecord {
 
 extension InitialValues: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "initial_values" WHERE "initial_values"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "initial_values" WHERE "initial_values"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "initial_values" SET "count" = ?, "tags" = ?, "note" = ?, "kind" = ? WHERE "initial_values"."id" = ? RETURNING "initial_values"."id", "initial_values"."count", "initial_values"."tags", "initial_values"."note", "initial_values"."kind""#
   static func updateBinder(_ row: InitialValues) -> LoomCore.Database.ManagedBinder {
@@ -2189,7 +2189,7 @@ extension Tally: Loom.TableRecord {
 
 extension Tally: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "tally" WHERE "tally"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "tally" WHERE "tally"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "tally" SET "count" = ? WHERE "tally"."id" = ? RETURNING "tally"."id", "tally"."count""#
   static func updateBinder(_ row: Tally) -> LoomCore.Database.ManagedBinder {
@@ -2465,7 +2465,7 @@ extension Hygiene: Loom.TableRecord {
 
 extension Hygiene: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "hygiene" WHERE "hygiene"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "hygiene" WHERE "hygiene"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "hygiene" SET "result" = ?, "qualifier" = ?, "index" = ?, "stmt" = ?, "value" = ?, "row" = ?, "draft" = ?, "table_name" = ?, "schema" = ? WHERE "hygiene"."id" = ? RETURNING "hygiene"."id", "hygiene"."result", "hygiene"."qualifier", "hygiene"."index", "hygiene"."stmt", "hygiene"."value", "hygiene"."row", "hygiene"."draft", "hygiene"."table_name", "hygiene"."schema""#
   static func updateBinder(_ row: Hygiene) -> LoomCore.Database.ManagedBinder {
@@ -2601,7 +2601,7 @@ extension Marker: Loom.TableRecord {
 
 extension Marker: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = "v"
-  static let deleteByIDSQL: String = #"DELETE FROM "marker" WHERE "marker"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "marker" WHERE "marker"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "marker" SET "v" = "marker"."v" + 1 WHERE "marker"."id" = ? AND "marker"."v" = ? RETURNING "marker"."id", "marker"."v""#
   static func updateBinder(_ row: Marker) -> LoomCore.Database.ManagedBinder {

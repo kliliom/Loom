@@ -24,7 +24,7 @@ struct StaticSQL {
 
   var existsByID: String { "SELECT 1 FROM \(table) WHERE \(primaryKeyPredicate)" }
 
-  var deleteByID: String { "DELETE FROM \(table) WHERE \(primaryKeyPredicate) RETURNING 1" }
+  var deleteByID: String { "DELETE FROM \(table) WHERE \(primaryKeyPredicate)" }
 
   // MARK: Insert
 

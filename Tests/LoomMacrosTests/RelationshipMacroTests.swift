@@ -955,7 +955,7 @@ final class RelationshipMacroTests: XCTestCase {
 
       extension Entry: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "entry" WHERE "entry"."id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "entry" WHERE "entry"."id" = ?"#
         static let updateSQL: String =
           #"UPDATE "entry" SET "file_id" = ? WHERE "entry"."id" = ? RETURNING "entry"."id", "entry"."file_id""#
         static func updateBinder(_ row: Entry) -> LoomCore.Database.ManagedBinder {
@@ -1548,7 +1548,7 @@ final class RelationshipMacroTests: XCTestCase {
 
       extension Entry: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "entry" WHERE "entry"."id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "entry" WHERE "entry"."id" = ?"#
         static let updateSQL: String =
           #"UPDATE "entry" SET "file_id" = ? WHERE "entry"."id" = ? RETURNING "entry"."id", "entry"."file_id""#
         static func updateBinder(_ row: Entry) -> LoomCore.Database.ManagedBinder {

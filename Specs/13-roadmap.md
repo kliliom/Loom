@@ -260,6 +260,7 @@ These reverse or replace something an earlier draft stated as settled. The ones 
 
 | Earlier | Now | Why | Spec |
 |---|---|---|---|
+| `deleteByIDSQL` and the `IN`-list statements of `delete(ids:)` end in `RETURNING 1`, and the deletes count the returned rows | no `RETURNING`; `delete(_:id:)` and `delete(_:ids:)` read the change count through `execReturningChangeCount` (decided by the project owner, 2026-12-26) | the LoomBench rungs of Phase 7 put `RETURNING` at 3 to 4 µs per statement inside SQLite, against about 0.7 µs for the plain delete (smoke run on a loaded machine, to be confirmed by the full run) | `04` §6.8 rules 1 and 3, `01` §5 rule 7, `02` §6.7 rule 5 |
 | `column == nil` is a compile error | `== nil` / `!= nil` render `IS NULL` / `IS NOT NULL` | Swift offers no way to reject it: without an overload the standard library's `Optional == nil` wins and binds the constant `false`; an unavailable overload is skipped in favour of that one. An available overload wins everywhere and can only do the right thing | `03` §3.6, `12` §3.12 |
 | Indexes as `@Table(indexes:)` arguments | `#Index<T>(…)` / `#Unique<T>(…)` in the struct body | A key path to a member inside the attribute that generates members is a circular reference for the compiler | `01` §3.5, `09` §5.1 |
 | `@Relation(via: \.fileID)` | rooted key paths only: `\Revision.fileID` or `\Self.fileID` | The root-less form has no context to infer the root from | `05` §4.3 |

@@ -3,11 +3,12 @@ import LoomCore
 extension Database {
   /// Deletes the row of `type` with key `id`. Returns `true` when a row was deleted.
   ///
-  /// Executes `T.deleteByIDSQL` (`DELETE … RETURNING 1`). Never throws for a missing row.
-  /// `ON DELETE RESTRICT` children surface as `LoomORMError.foreignKeyViolation`.
+  /// Executes `T.deleteByIDSQL` and reads SQLite's change count, which counts the row the
+  /// statement deleted and not rows removed by triggers or foreign-key actions. Never throws for
+  /// a missing row. `ON DELETE RESTRICT` children surface as `LoomORMError.foreignKeyViolation`.
   public func delete<T: IdentifiedTableRecord>(_ type: T.Type, id: T.ID) async throws -> Bool {
     try await mappingConstraintErrors(table: T.tableName) {
-      try await rowCount(T.deleteByIDSQL, binder: keyBinder(id)) > 0
+      try await changeCount(T.deleteByIDSQL, binder: keyBinder(id)) > 0
     }
   }
 
@@ -19,8 +20,9 @@ extension Database {
 
   /// Deletes every row whose key is in `ids` and returns the number of rows deleted.
   ///
-  /// Duplicate keys are removed, and the rest is split into chunks of at most 500 keys. Each
-  /// chunk is one `DELETE … WHERE <pk> IN (…)`, its list padded to one of ten fixed sizes by
+  /// Duplicate keys are removed, and the rest is split into chunks of at most 500 keys. The count
+  /// is the sum of SQLite's change counts, which leave out rows removed by triggers and
+  /// foreign-key actions. Each chunk is one `DELETE … WHERE <pk> IN (…)`, its list padded to one of ten fixed sizes by
   /// repeating the last key, so the statement cache holds few texts. More than one chunk runs
   /// inside `write {}`; a single chunk is one autocommit statement. Empty `ids` returns `0`
   /// without touching the database. `ids` crosses to `DatabaseActor` and must be `Sendable`, as
@@ -52,10 +54,10 @@ extension Database {
     }
   }
 
-  /// One padded `IN` list; the result counts rows, so a repeated key counts once.
+  /// One padded `IN` list; the result is SQLite's change count, so a repeated key counts once.
   private func deleteChunk<T: IdentifiedTableRecord>(_ type: T.Type, keys: [T.ID]) async throws -> Int {
     let sql = InListSQL.delete(T.self, columns: T.primaryKeyColumns, count: keys.count)
-    return try await rowCount(sql) { stmt, index in
+    return try await changeCount(sql) { stmt, index in
       for key in keys {
         try key.bind(to: stmt, at: &index)
       }

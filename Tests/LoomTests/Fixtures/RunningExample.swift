@@ -130,7 +130,7 @@ extension User: Loom.TableRecord {
 
 extension User: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "user" WHERE "user"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "user" WHERE "user"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "user" SET "name" = ? WHERE "user"."id" = ? RETURNING "user"."id", "user"."name""#
   static func updateBinder(_ row: User) -> LoomCore.Database.ManagedBinder {
@@ -265,7 +265,7 @@ extension File: Loom.TableRecord {
 
 extension File: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "file" WHERE "file"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "file" WHERE "file"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "file" SET "path" = ? WHERE "file"."id" = ? RETURNING "file"."id", "file"."path""#
   static func updateBinder(_ row: File) -> LoomCore.Database.ManagedBinder {
@@ -434,7 +434,7 @@ extension Attributes: Loom.TableRecord {
 
 extension Attributes: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "attributes" WHERE "attributes"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "attributes" WHERE "attributes"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "attributes" SET "user_file_id" = ?, "key" = ?, "value" = ? WHERE "attributes"."id" = ? RETURNING "attributes"."id", "attributes"."user_file_id", "attributes"."key", "attributes"."value""#
   static func updateBinder(_ row: Attributes) -> LoomCore.Database.ManagedBinder {
@@ -646,7 +646,7 @@ extension UserFile: Loom.TableRecord {
 
 extension UserFile: Loom.IdentifiedTableRecord {
   static let versionColumn: String? = nil
-  static let deleteByIDSQL: String = #"DELETE FROM "user_file" WHERE "user_file"."id" = ? RETURNING 1"#
+  static let deleteByIDSQL: String = #"DELETE FROM "user_file" WHERE "user_file"."id" = ?"#
   static let updateSQL: String =
     #"UPDATE "user_file" SET "user_id" = ?, "file_id" = ?, "size" = ?, "count" = ? WHERE "user_file"."id" = ? RETURNING "user_file"."id", "user_file"."user_id", "user_file"."file_id", "user_file"."size", "user_file"."count""#
   static func updateBinder(_ row: UserFile) -> LoomCore.Database.ManagedBinder {
@@ -870,7 +870,7 @@ extension AuditEntry: Loom.TableRecord {
 
 extension AuditEntry: Loom.IdentifiedTableRecord {
   public static let versionColumn: String? = "revision"
-  public static let deleteByIDSQL: String = #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ? RETURNING 1"#
+  public static let deleteByIDSQL: String = #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ?"#
   public static let updateSQL: String =
     #"UPDATE "audit_log" SET "created_at" = ?, "payload" = ?, "revision" = "audit_log"."revision" + 1 WHERE "audit_log"."id" = ? AND "audit_log"."revision" = ? RETURNING "audit_log"."id", "audit_log"."created_at", "audit_log"."payload", "audit_log"."actor", "audit_log"."revision""#
   public static func updateBinder(_ row: AuditEntry) -> LoomCore.Database.ManagedBinder {

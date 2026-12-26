@@ -166,7 +166,7 @@ final class CompositeIDMacroTests: XCTestCase {
 
       extension Membership: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ?"#
         static let updateSQL: String =
           #"UPDATE "membership" SET "role" = ? WHERE "membership"."user_id" = ? AND "membership"."group_id" = ? RETURNING "membership"."user_id", "membership"."group_id", "membership"."role""#
         static func updateBinder(_ row: Membership) -> LoomCore.Database.ManagedBinder {
@@ -452,7 +452,7 @@ final class CompositeIDMacroTests: XCTestCase {
 
       extension Slot: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "slot" WHERE "slot"."day" = ? AND "slot"."room" = ? AND "slot"."hour" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "slot" WHERE "slot"."day" = ? AND "slot"."room" = ? AND "slot"."hour" = ?"#
         static let updateSQL: String =
           #"UPDATE "slot" SET "title" = ? WHERE "slot"."day" = ? AND "slot"."room" = ? AND "slot"."hour" = ? RETURNING "slot"."day", "slot"."room", "slot"."hour", "slot"."title""#
         static func updateBinder(_ row: Slot) -> LoomCore.Database.ManagedBinder {
@@ -652,7 +652,7 @@ final class CompositeIDMacroTests: XCTestCase {
 
       extension Cell: Loom.IdentifiedTableRecord {
         static let versionColumn: String? = nil
-        static let deleteByIDSQL: String = #"DELETE FROM "cell" WHERE "cell"."index" = ? AND "cell"."stmt" = ? AND "cell"."result" = ? RETURNING 1"#
+        static let deleteByIDSQL: String = #"DELETE FROM "cell" WHERE "cell"."index" = ? AND "cell"."stmt" = ? AND "cell"."result" = ?"#
         static let updateSQL: String =
           #"UPDATE "cell" SET "value" = ? WHERE "cell"."index" = ? AND "cell"."stmt" = ? AND "cell"."result" = ? RETURNING "cell"."index", "cell"."stmt", "cell"."result", "cell"."value""#
         static func updateBinder(_ row: Cell) -> LoomCore.Database.ManagedBinder {
@@ -721,7 +721,7 @@ final class CompositeIDMacroTests: XCTestCase {
     )
     assertContains(
       expansion,
-      #"DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ? RETURNING 1"#
+      #"DELETE FROM "membership" WHERE "membership"."user_id" = ? AND "membership"."group_id" = ?"#
     )
   }
 }

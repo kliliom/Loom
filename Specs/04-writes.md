@@ -6,7 +6,7 @@ This spec defines how rows get into, change in, and leave a table: the generated
 
 ## 2. Requirements
 
-1. MUST: every row write executes one macro-generated or deterministically rendered statement with a `RETURNING` clause through `Database.query`, never through `exec`. Inserts, updates and upserts return `<selectList>` and decode the row with the type's `read(from:startingAt:)`; deletes return `1` per deleted row.
+1. MUST: every row write executes one macro-generated or deterministically rendered statement with a `RETURNING` clause through `Database.query`, never through `exec`. Inserts, updates and upserts return `<selectList>` and decode the row with the type's `read(from:startingAt:)`; The exception is the deletes (`delete(_:id:)`, `delete(row)`, `delete(_:ids:)`), which have no row to return: they execute their statement without `RETURNING` through `execReturningChangeCount` and read the change count (§6.8 rules 1 and 3).
 2. MUST: `insert(_ draft:)` returns the inserted row as its `RETURNING` clause reports it, including database-assigned rowid keys and `DEFAULT`-filled columns. That is the row as the statement wrote it; what an `AFTER` trigger does to the row afterwards is not in it (§6.1 rule 6).
 3. MUST: `Draft` contains every column that is neither `insert: false` nor the version column, in declaration order, with `Draft.id` shaped as `02-identifiers.md` §4.1 prescribes and defaults from `@Column(default:)` and from initial values (`01-models-and-macros.md` §6.1 rule 3).
 4. MUST: `Patch` contains one `Field<Value>` per column that is neither a primary-key column, nor `update: false`, nor the version column, in declaration order, and `assignments` lists only `.set` fields in that order.
@@ -151,7 +151,7 @@ public protocol IdentifiedTableRecord: TableRecord, Identified {
   /// returns no row (`04` §6.7 rule 4, `04` §6.1 rule 7).
   static var upsertUpdatesOnConflict: Bool { get }
 
-  /// `DELETE FROM "t" WHERE <primaryKeyPredicate> RETURNING 1`.
+  /// `DELETE FROM "t" WHERE <primaryKeyPredicate>`, without `RETURNING` (§6.8 rule 1).
   static var deleteByIDSQL: String { get }
 }
 ```
@@ -322,7 +322,7 @@ extension Database {
 
   /// Deletes the row of `type` with key `id`. Returns `true` when a row was deleted.
   ///
-  /// Executes `T.deleteByIDSQL` (`DELETE … RETURNING 1`). Never throws for a missing row.
+  /// Executes `T.deleteByIDSQL` and reads the change count. Never throws for a missing row.
   /// `ON DELETE RESTRICT` children surface as `.foreignKeyViolation` (`11-errors.md` §6.1).
   public func delete<T: IdentifiedTableRecord>(_ type: T.Type, id: T.ID) async throws -> Bool
 
@@ -467,7 +467,7 @@ extension AuditEntry: Loom.TableRecord {
 
 extension AuditEntry: Loom.IdentifiedTableRecord {
   public static let versionColumn: String? = "revision"
-  public static let deleteByIDSQL: String = #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ? RETURNING 1"#
+  public static let deleteByIDSQL: String = #"DELETE FROM "audit_log" WHERE "audit_log"."id" = ?"#
   public static let updateSQL: String =
     #"UPDATE "audit_log" SET "created_at" = ?, "payload" = ?, "revision" = "audit_log"."revision" + 1 WHERE "audit_log"."id" = ? AND "audit_log"."revision" = ? RETURNING "audit_log"."id", "audit_log"."created_at", "audit_log"."payload", "audit_log"."actor", "audit_log"."revision""#
   public static func updateBinder(_ row: AuditEntry) -> LoomCore.Database.ManagedBinder {
@@ -510,7 +510,7 @@ UPDATE "user_file" SET "user_id" = ?, "file_id" = ?, "size" = ?, "count" = ? WHE
 -- upsertSQL
 INSERT INTO "user_file" ("id", "user_id", "file_id", "size", "count") VALUES (?, ?, ?, ?, ?) ON CONFLICT ("id") DO UPDATE SET "user_id" = "excluded"."user_id", "file_id" = "excluded"."file_id", "size" = "excluded"."size", "count" = "excluded"."count" RETURNING <selectList>
 -- deleteByIDSQL
-DELETE FROM "user_file" WHERE "user_file"."id" = ? RETURNING 1
+DELETE FROM "user_file" WHERE "user_file"."id" = ?
 -- selectByIDSQL / existsByIDSQL (02 §5.1)
 SELECT <selectList> FROM "user_file" WHERE "user_file"."id" = ?
 SELECT 1 FROM "user_file" WHERE "user_file"."id" = ?
@@ -530,7 +530,7 @@ UPDATE "audit_log" SET "created_at" = ?, "payload" = ?, "revision" = "audit_log"
 -- upsertSQL (numbered placeholders: "created_at" has a .sql default)
 INSERT INTO "audit_log" ("id", "created_at", "payload", "actor", "revision") VALUES (?1, COALESCE(?2, CURRENT_TIMESTAMP), ?3, ?4, 0) ON CONFLICT ("id") DO UPDATE SET "created_at" = ?2, "payload" = "excluded"."payload", "revision" = "audit_log"."revision" + 1 RETURNING <selectList>
 -- deleteByIDSQL
-DELETE FROM "audit_log" WHERE "audit_log"."id" = ? RETURNING 1
+DELETE FROM "audit_log" WHERE "audit_log"."id" = ?
 -- DDL for the version column (09)
 "revision" INTEGER NOT NULL DEFAULT 0
 ```
@@ -630,7 +630,7 @@ Rendering rules shared with `01` §5: identifiers double-quoted; a column that i
 1. A write needs the row back: assigned rowids, `COALESCE`d defaults, the incremented version, and — for `update` — proof that a row matched. `RETURNING <selectList>` gives all of this in the statement that made the change, atomically, with no second read and no `last_insert_rowid()` (a connection-global counter that races across `await`).
 2. LoomCore's `exec` steps a `RETURNING` statement to completion and discards its rows, and returns `Void`; it cannot report a match. `query` collects the rows and `read(from:startingAt:)` decodes them with the same code path as a `SELECT`, because the `RETURNING` list equals `selectList`.
 3. Loom never sets `stop` in the stepper: a write statement is stepped until SQLite reports `SQLITE_DONE`, so it is reset in a clean state and an autocommit write ends with the statement. One path leaves a write statement before `SQLITE_DONE`: a throw while its `RETURNING` row is decoded. LoomCore's statement handle then resets the abandoned statement. The reset ends an autocommit write as well, and the changes the statement made stay (rule 8).
-4. `exec` is used by Loom only for DDL and pragmas (`09`, `10`). `execReturningChangeCount` (`12` §3.5) serves bulk `Query.update`/`delete` (`03` §6.4), which return counts, not rows.
+4. `exec` is used by Loom only for DDL and pragmas (`09`, `10`). `execReturningChangeCount` (`12` §3.5) serves bulk `Query.update`/`delete` (`03` §6.4), which return counts, not rows, and the by-key deletes (§6.8 rules 1 and 3).
 5. An empty result from a write with a `WHERE` (`update`, `delete`) means "no row matched". It is never an error from SQLite's point of view; the ORM classifies it (§6.4).
 6. **What the returned row is.** `RETURNING` reports each row as the statement itself wrote it, before any `AFTER` trigger of the table runs. Every row a write method returns (`insert`, `insert(row)`, `insert(contentsOf:)`, `insertIfAbsent`, `update`, the patch forms, `upsert`, `save`) is that row. On a table without triggers it is the stored row. On a table whose `AFTER INSERT` or `AFTER UPDATE` trigger changes the row just written, the returned value lacks that change, and when such a trigger deletes the row the method still returns it. Loom does not read the row a second time: that would cost a statement on every write for a case most schemas do not have. A caller who needs what the trigger left reads it with `find` or `require`, inside the same `write {}` when the two must agree. Checked on SQLite 3.54: with an `AFTER INSERT` trigger that sets a column to `42`, `INSERT … RETURNING` reports the inserted value and a following `SELECT` reports `42`; the same holds for `UPDATE … RETURNING` and for the conflict branch of an upsert. Triggers are not part of `Schema`; an application creates them in `Migrator.seed` and in a migration (`09-schema-and-migrations.md` §6.19 rule 60), and this rule is what it must know when it does.
 7. **A statement that a trigger skipped.** A `BEFORE` trigger that executes `RAISE(IGNORE)` makes SQLite abandon the row's change without an error: nothing is written and `RETURNING` yields no row (checked on SQLite 3.54 for `INSERT`, for `INSERT … ON CONFLICT DO NOTHING`, for both branches of an upsert, for `UPDATE` and for `DELETE`; an enclosing transaction stays open and unaffected). An `AFTER` trigger with `RAISE(IGNORE)` is not this case: the row is written and returned. `RAISE(ABORT, 'm')`, `RAISE(FAIL, 'm')` and `RAISE(ROLLBACK, 'm')` fail the statement with `SQLITE_CONSTRAINT_TRIGGER` (1811) and the message `m`, which arrives as `.constraintViolation(message:)` (`11-errors.md` §6.1); `RAISE(ROLLBACK, …)` also ends the enclosing transaction, with the consequence §6.6 describes for the `ROLLBACK` policy. What each method does with the empty result:
@@ -758,9 +758,9 @@ For `insert(contentsOf:)` the `write {}` scope rolls back first, then the error 
 
 ### 6.8 Delete
 
-1. `delete(type, id:)`: `deleteByIDSQL` → `[1]` or `[]` → `Bool`.
+1. `delete(type, id:)`: `deleteByIDSQL` through `execReturningChangeCount` → change count `1` or `0` → `Bool`. The statement has no `RETURNING` clause (decided by the project owner, 2026-12-26, after LoomBench put the clause at 3 to 4 µs per statement inside SQLite). The change count is read in the same synchronous stretch as the statement and counts only the row the statement itself deleted, not rows removed by triggers or foreign-key actions; a row a `BEFORE DELETE` trigger skipped with `RAISE(IGNORE)` is not counted (§6.1 rule 7).
 2. `delete(row)`: `delete(T.self, id: row.id)`; nothing else about `row` is compared.
-3. `delete(type, ids:)`: `02` §6.7 rendering (`"t"."id" IN (?, …)` padded to `[1, 2, 4, 8, 16, 32, 64, 128, 256, 500]`; `("t"."a", "t"."b") IN (VALUES (?, ?), …)` for composite keys), `RETURNING 1` rows summed. One chunk → autocommit; several → `write {}`.
+3. `delete(type, ids:)`: `02` §6.7 rendering (`"t"."id" IN (?, …)` padded to `[1, 2, 4, 8, 16, 32, 64, 128, 256, 500]`; `("t"."a", "t"."b") IN (VALUES (?, ?), …)` for composite keys), no `RETURNING`; each chunk runs through `execReturningChangeCount` and the change counts are summed (decided with rule 1, 2026-12-26). A key repeated by the padding counts once, and rows removed by triggers or foreign-key actions are not counted. One chunk → autocommit; several → `write {}`.
 4. `ON DELETE RESTRICT` (the default FK action, `02` §6.9) makes a parent delete with children fail with `.foreignKeyViolation`; `.cascade` deletes them, and the count reports only the parent rows. SQLite reports the `RESTRICT` failure with a different extended result code than a dangling reference on insert; `11-errors.md` §6.1 maps both to `.foreignKeyViolation`, so callers see one error.
 5. Bulk `Query.delete()` over a predicate is `03` §3.5; it returns a count from `execReturningChangeCount` and maps errors as here.
 
@@ -949,7 +949,7 @@ All suites in `LoomTests` (Swift Testing, `Database.openInMemory(configuration:)
 - `findRequireExists` — `find` loads `file` and `attributes`; `require` throws `.notFound` with `entity == "user_file"` and `id == "UserFile#…"`; `exists` executes only `existsByIDSQL`.
 - `findTransactionRule` — `find(UserFile.self, id:)` outside a transaction records `BEGIN DEFERRED TRANSACTION`, three statements and `COMMIT TRANSACTION`; inside `read {}` and inside `write {}` the recording of the `find` call alone holds the three statements and nothing that starts with `BEGIN` or `SAVEPOINT`; `find(User.self, id:)` records one statement and nothing else.
 - `noKeyTableInserts` — `LogLine.Draft` inserts and returns the row.
-- `everyWriteUsesQueryWithReturning` — the recording of the whole suite has no `INSERT`, `UPDATE` or `DELETE` without `RETURNING`.
+- `everyWriteUsesQueryWithReturning` — the recording of the whole suite has no `INSERT`, `UPDATE` or `DELETE` without `RETURNING` other than the by-key deletes (`deleteByIDSQL` and the `IN`-list statements of `delete(ids:)`).
 - `writesRunInsideCached` — a second `insert` leaves `statementStatistics.prepares` unchanged and raises `cacheHits` by one.
 - `failedWritesDoNotLeakValues` — the sentinel `"S3NTINEL-7f3a"` is bound as a non-key column value into an insert that fails four ways (duplicate unique column, `CHECK`, `NOT NULL` on a drifted column, unknown foreign key), into a failing `update(row)` and a failing patch. For every thrown error, `errorDescription`, `localizedDescription`, `String(describing:)` and `String(reflecting:)` do not contain the sentinel, and neither does anything Loom logged during the test (log capture, DEBUG build). The same insert with the sentinel as the primary key of a `String`-keyed table, followed by `require` of a missing key, does show it in `.notFound`: the documented exception (`11` requirement 7).
 - `jsonEncodingFailurePropagates` — inserting a draft whose `JSON<Double>` column holds `.nan` throws `EncodingError`, not `LoomORMError`; nothing was executed.
