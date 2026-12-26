@@ -12,5 +12,6 @@ struct LoomMacrosPlugin: CompilerPlugin {
     TransientMacro.self,
     RelationMacro.self,
     IndexMacro.self,
+    RepositoryMacro.self,
   ]
 }

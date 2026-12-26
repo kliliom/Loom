@@ -149,6 +149,29 @@ extension LoomDiagnostic {
   static let indexColumns = Self("index.columns", "an index needs one or more distinct columns")
   static let indexDuplicate = Self("index.duplicate", "duplicate index")
 
+  // MARK: Repositories (06 §4)
+
+  static let repositoryNotFinal = Self(
+    "repository.notFinal",
+    "@Repository requires 'final' (repositories are Sendable and must not be subclassed)"
+  )
+  static let repositoryOnActor = Self(
+    "repository.actor",
+    "repositories must be a final class or a struct; database work already runs on DatabaseActor"
+  )
+  static let repositoryKind = Self("repository.kind", "@Repository can only be applied to a final class or a struct")
+  static let repositoryEntity = Self(
+    "repository.entity",
+    "@Repository takes the entity type, as in '@Repository(UserFile.self)'"
+  )
+  static func repositoryMemberDeclared(_ member: String) -> Self {
+    Self(
+      "repository.memberDeclared",
+      "'\(member)' is declared by the type; @Repository did not generate it",
+      severity: .note
+    )
+  }
+
   // MARK: Relationships (05 §4.5)
 
   static func selfToOne(property: String, model: String) -> Self {

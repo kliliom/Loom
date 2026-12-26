@@ -14,7 +14,7 @@ import Observation
 /// snapshot and `live.value.value` the column.
 ///
 /// Off the main actor, read through `value`: `await live.value.size`. The dynamic member form
-/// does not compile there, because a key path cannot cross to the main actor (§6.7 rule 26).
+/// does not compile there, because a key path cannot cross to the main actor.
 @Observable
 @MainActor
 @dynamicMemberLookup
@@ -36,9 +36,8 @@ public final class Live<Entity: Identified>: Identifiable {
   /// Forwards reads to `value`.
   public subscript<V>(dynamicMember keyPath: KeyPath<Entity, V>) -> V { value[keyPath: keyPath] }
 
-  // Phase 1 (`08-live-objects.md` §3.2) declares the object only. `LiveRegistry` and the
-  // `Database.live(…)` entry points arrive with Phase 6; nothing in Loom calls `init` or
-  // `apply` before then.
+  // Objects are created by the `Database.live(…)` entry points and changed by `LiveRegistry`
+  // alone (`08-live-objects.md` §3.1).
 
   init(value: Entity, database: Database) {
     self.value = value
