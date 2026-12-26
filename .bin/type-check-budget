@@ -1,0 +1,187 @@
+#! /bin/bash
+
+# Check that the predicates of Tests/TypeCheckerBudget type-check within the budget of
+# Specs/03-query-dsl.md §6.5: 200 ms for one expression (§11, TypeCheckerBudgetTests).
+#
+# The directory belongs to no SwiftPM target, so the package build never compiles it. Three steps:
+#   1. Every file of Tests/TypeCheckerBudget except CeilingFixtures.swift is type-checked on its
+#      own with -Xfrontend -warn-long-expression-type-checking=200. A warning of that flag fails
+#      the file, and so does any error.
+#   2. Tests/LoomDatabaseTests/JoinChains.swift, the chains of JoinChainTests, is type-checked
+#      under the same flag and rule, together with the models in Tests/LoomDatabaseTests/Models.
+#      The step is skipped, with a note, while the file does not exist.
+#   3. CeilingFixtures.swift is compiled on its own with
+#      -Xfrontend -debug-time-expression-type-checking and the times of its two chains are
+#      printed. It never fails the script: a chain the type checker gives up on ("reasonable
+#      time") is reported as that, and an 8-term chain under the budget prints a notice, because
+#      §6.5 rule 28 is then due for a new measurement.
+# Every file is checked against the built Loom module with the LoomMacros plugin loaded, in
+# Swift 6 mode, as .bin/compile-fail does.
+#
+# Usage: .bin/type-check-budget
+#   LOOM_TYPE_CHECK_BUDGET_SCRATCH   SwiftPM scratch path to build in (default: .build)
+# Exit codes: 0 = clean, 1 = an expression over the budget or an error, 2 = infrastructure failure
+
+set -eu
+
+# Set working directory to the repository root
+cd "${0%/*}/.."
+
+BUILD_PATH="${LOOM_TYPE_CHECK_BUDGET_SCRATCH:-.build}"
+BUDGET_MS=200
+FIXTURES="Tests/TypeCheckerBudget"
+CEILING="$FIXTURES/CeilingFixtures.swift"
+JOIN_CHAINS="Tests/LoomDatabaseTests/JoinChains.swift"
+JOIN_CHAIN_MODELS="Tests/LoomDatabaseTests/Models"
+
+swift build --scratch-path "$BUILD_PATH"
+
+BIN_PATH="$(swift build --scratch-path "$BUILD_PATH" --show-bin-path)"
+
+# The native build system puts modules in "$BIN_PATH/Modules" (a single .swiftmodule file);
+# SwiftBuild (the default from Swift 6.4) puts them directly in "$BIN_PATH" (a .swiftmodule
+# directory). Test for existence, not a directory, so both layouts resolve.
+MODULES="$BIN_PATH/Modules"
+if [ ! -e "$MODULES/Loom.swiftmodule" ]; then
+    MODULES="$BIN_PATH"
+fi
+
+# The macro plugin is a host executable; the two build systems name it differently.
+PLUGIN=""
+for candidate in "$BIN_PATH/LoomMacros" "$BIN_PATH/LoomMacros-tool"; do
+    if [ -x "$candidate" ] && [ ! -d "$candidate" ]; then
+        PLUGIN="$candidate"
+        break
+    fi
+done
+
+# LoomCore's C shim module is found through its module map: beside this package while
+# LoomCore is a path dependency, in the checkouts once it is a versioned one.
+SHIMS=""
+for candidate in "../LoomCore/Sources/LoomCoreShims/include" \
+    "$BUILD_PATH/checkouts/LoomCore/Sources/LoomCoreShims/include"; do
+    if [ -d "$candidate" ]; then
+        SHIMS="$candidate"
+        break
+    fi
+done
+
+TRIPLE_BASE="$(swift -print-target-info | sed -n 's/.*"unversionedTriple": *"\([^"]*\)".*/\1/p' | head -n 1)"
+MACOS_MIN="$(sed -n 's/.*\.macOS(\.v\([0-9][0-9]*\)).*/\1/p' Package.swift)"
+
+if [ -z "$TRIPLE_BASE" ] || [ -z "$MACOS_MIN" ]; then
+    echo "type-check-budget: fatal: could not derive target triple from the compiler and Package.swift"
+    exit 2
+fi
+if [ ! -e "$MODULES/Loom.swiftmodule" ] || [ ! -e "$MODULES/LoomCore.swiftmodule" ]; then
+    echo "type-check-budget: fatal: no Loom and LoomCore modules in $MODULES"
+    exit 2
+fi
+if [ -z "$PLUGIN" ]; then
+    echo "type-check-budget: fatal: no LoomMacros plugin executable in $BIN_PATH"
+    exit 2
+fi
+if [ -z "$SHIMS" ]; then
+    echo "type-check-budget: fatal: could not find LoomCore's LoomCoreShims/include directory"
+    exit 2
+fi
+if [ ! -e "$FIXTURES/BudgetFixtures.swift" ] || [ ! -e "$CEILING" ]; then
+    echo "type-check-budget: fatal: no BudgetFixtures.swift and CeilingFixtures.swift in $FIXTURES"
+    exit 2
+fi
+
+TARGET="${TRIPLE_BASE}${MACOS_MIN}.0"
+SCRATCH="$BUILD_PATH/type-check-budget"
+
+rm -rf "$SCRATCH"
+mkdir -p "$SCRATCH"
+
+# typecheck <log> <frontend flag> <file>...
+typecheck() {
+    local log="$1" flag="$2"
+    shift 2
+    xcrun swiftc -typecheck -parse-as-library -swift-version 6 \
+        -target "$TARGET" \
+        -I "$MODULES" \
+        -I "$SHIMS" \
+        -load-plugin-executable "$PLUGIN#LoomMacros" \
+        -module-cache-path "$SCRATCH/module-cache" \
+        -Xfrontend "$flag" \
+        "$@" > "$log" 2>&1
+}
+
+failures=0
+count=0
+
+# within_budget <name> <file>...: no expression over the budget, and no error.
+within_budget() {
+    local name="$1" log="$SCRATCH/$1.log" status=0 slow
+    shift
+    count=$((count + 1))
+    typecheck "$log" "-warn-long-expression-type-checking=$BUDGET_MS" "$@" || status=$?
+    slow="$(grep -cE -- ": warning: .*took [0-9]+ms to type-check" "$log" || true)"
+    if [ "$slow" -ne 0 ]; then
+        grep -E -- ": warning: .*took [0-9]+ms to type-check" "$log"
+    fi
+    if [ "$status" -ne 0 ]; then
+        grep -E -- ": error: " "$log" | cut -c 1-300 || true
+        echo "$name: failed to type-check (see $log)"
+        failures=$((failures + 1))
+    elif [ "$slow" -ne 0 ]; then
+        echo "$name: over the budget of $BUDGET_MS ms in $slow expression(s) (see $log)"
+        failures=$((failures + 1))
+    else
+        echo "$name: within the budget of $BUDGET_MS ms"
+    fi
+}
+
+# Step 1: the fixtures.
+for fixture in "$FIXTURES"/*.swift; do
+    [ "$fixture" = "$CEILING" ] && continue
+    within_budget "$(basename "$fixture" .swift)" "$fixture"
+done
+
+# Step 2: the chains of JoinChainTests, with the models they are written over. The models are
+# symbolic links; the compiler is given the files they point to.
+if [ -e "$JOIN_CHAINS" ]; then
+    sources=("$JOIN_CHAINS")
+    for model in "$JOIN_CHAIN_MODELS"/*.swift; do
+        [ -e "$model" ] || continue
+        sources+=("$(cd "$(dirname "$model")" && realpath "$(basename "$model")")")
+    done
+    within_budget "JoinChains" "${sources[@]}"
+else
+    echo "JoinChains: skipped, $JOIN_CHAINS does not exist"
+fi
+
+# Step 3: the ceiling. Each chain is the expression on the line after its "// ceiling: <n>"
+# comment; the compiler prints "<time>ms<tab><file>:<line>:<column>" for every expression.
+log="$SCRATCH/CeilingFixtures.log"
+typecheck "$log" "-debug-time-expression-type-checking" "$CEILING" || true
+for terms in 6 8; do
+    marker="$(grep -n -- "// ceiling: $terms\$" "$CEILING" | head -n 1 | cut -d : -f 1)"
+    if [ -z "$marker" ]; then
+        echo "type-check-budget: fatal: no '// ceiling: $terms' line in $CEILING"
+        exit 2
+    fi
+    line=$((marker + 1))
+    time_ms="$(sed -n "s|^\([0-9][0-9.]*\)ms[[:space:]]*$CEILING:$line:[0-9]*\$|\1|p" "$log" | head -n 1)"
+    if grep -F -- "$CEILING:$line:" "$log" | grep -qF -- "reasonable time"; then
+        echo "ceiling: the $terms-term operator chain: the type checker gave up ('reasonable time') after ${time_ms:-?} ms"
+    elif [ -z "$time_ms" ]; then
+        echo "type-check-budget: fatal: no time for the $terms-term chain at $CEILING:$line (see $log)"
+        exit 2
+    else
+        echo "ceiling: the $terms-term operator chain took $time_ms ms"
+        if [ "$terms" -eq 8 ] && [ "${time_ms%%.*}" -lt "$BUDGET_MS" ]; then
+            echo "ceiling: notice: the 8-term chain is under $BUDGET_MS ms; 03-query-dsl.md §6.5 rule 28 is due for a new measurement"
+        fi
+    fi
+done
+
+if [ "$failures" -ne 0 ]; then
+    echo "type-check-budget: $failures of $count files failed"
+    exit 1
+fi
+
+echo "type-check-budget: OK ($count files)"
