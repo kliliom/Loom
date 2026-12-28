@@ -55,11 +55,11 @@ for candidate in "$BIN_PATH/LoomMacros" "$BIN_PATH/LoomMacros-tool"; do
     fi
 done
 
-# LoomCore's C shim module is found through its module map: beside this package while
-# LoomCore is a path dependency, in the checkouts once it is a versioned one.
+# LoomCore's C shim module is found through its module map: in the checkouts, or beside
+# this package when LoomCore is a path dependency or edited in place.
 SHIMS=""
-for candidate in "../LoomCore/Sources/LoomCoreShims/include" \
-    "$BUILD_PATH/checkouts/LoomCore/Sources/LoomCoreShims/include"; do
+for candidate in "$BUILD_PATH/checkouts/LoomCore/Sources/LoomCoreShims/include" \
+    "../LoomCore/Sources/LoomCoreShims/include"; do
     if [ -d "$candidate" ]; then
         SHIMS="$candidate"
         break

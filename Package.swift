@@ -19,8 +19,7 @@ let package = Package(
     .library(name: "LoomTesting", targets: ["LoomTesting"]),
   ],
   dependencies: [
-    // A path dependency during development; a version requirement once LoomCore 1.1.0 is tagged.
-    .package(path: "../LoomCore"),
+    .package(url: "https://github.com/kliliom/LoomCore.git", from: "1.1.0"),
     .package(url: "https://github.com/swiftlang/swift-syntax.git", from: "600.0.0"),
   ],
   targets: [

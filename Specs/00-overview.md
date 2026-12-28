@@ -75,7 +75,7 @@ Loom/
   Specs/                  this spec set
 ```
 
-Dependencies: `LoomCore` (path `../LoomCore` during development, tagged release later), `swift-syntax` for the macro target only. No other runtime dependency. `Loom` re-exports `LoomCore` (Conventions 8). Formatting follows LoomCore's `.swift-format` (2-space indent, 120 columns); tests use Swift Testing.
+Dependencies: `LoomCore` (from 1.1.0), `swift-syntax` for the macro target only. No other runtime dependency. `Loom` re-exports `LoomCore` (Conventions 8). Formatting follows LoomCore's `.swift-format` (2-space indent, 120 columns); tests use Swift Testing.
 
 ## Glossary
 
