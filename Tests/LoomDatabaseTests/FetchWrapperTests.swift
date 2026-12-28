@@ -596,7 +596,10 @@ import Testing
     _ = try await db.insert(User.Draft(name: "dee"))
     await host.wait("the last rows") { probe.shows(["ada", "cy", "dee"], .loaded) }
     let between = Array(probe.values.dropFirst(count).dropLast())
-    #expect(between == [["ada", "other"], ["ada", "cy"]] || between == [["ada", "cy"]] || between == [])
+    #expect(
+      between == [["ada", "other"], ["ada", "cy"]] || between == [["ada", "cy"]] || between == [],
+      "between: \(between)"
+    )
     host.close()
     await db.close()
   }
