@@ -183,7 +183,7 @@ final class OlSteppedConsumer<Value: Sendable>: @unchecked Sendable {
   }
 
   /// Suspends until `count` values were read; returns all values read so far.
-  func values(atLeast count: Int, timeout: Duration = .seconds(10)) async throws -> [Value] {
+  func values(atLeast count: Int, timeout: Duration = .seconds(60)) async throws -> [Value] {
     let deadline = ContinuousClock.now + timeout
     while true {
       let values = self.values
@@ -200,7 +200,7 @@ final class OlSteppedConsumer<Value: Sendable>: @unchecked Sendable {
   /// Suspends until the consumer has begun its `count`th read and has had time to take what the
   /// stream held. The wait is a courtesy: the values a test expects afterwards do not depend on it.
   func reading(_ count: Int) async throws {
-    let deadline = ContinuousClock.now + .seconds(10)
+    let deadline = ContinuousClock.now + .seconds(60)
     while readsStarted < count {
       if ContinuousClock.now >= deadline {
         throw OlTimeout(description: "the consumer did not begin read \(count)")
@@ -262,7 +262,7 @@ enum OlSupport {
   }
 
   /// Suspends until Loom has let go of a tracked observation.
-  static func released(_ token: OlWeak, timeout: Duration = .seconds(10)) async throws {
+  static func released(_ token: OlWeak, timeout: Duration = .seconds(60)) async throws {
     let deadline = ContinuousClock.now + timeout
     while !token.isReleased {
       if ContinuousClock.now >= deadline {

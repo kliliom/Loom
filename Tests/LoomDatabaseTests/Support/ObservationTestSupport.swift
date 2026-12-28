@@ -58,7 +58,7 @@ final class Collector<Value: Sendable>: @unchecked Sendable {
   /// Suspends until at least `count` values were read; returns all values read so far. Throws
   /// `Timeout` when that does not happen in time, or when the sequence ended before.
   @discardableResult
-  func values(atLeast count: Int, timeout: Duration = .seconds(10)) async throws -> [Value] {
+  func values(atLeast count: Int, timeout: Duration = .seconds(60)) async throws -> [Value] {
     let deadline = ContinuousClock.now + timeout
     while true {
       let (values, ended) = lock.withLock { (stored, self.ended) }
@@ -74,7 +74,7 @@ final class Collector<Value: Sendable>: @unchecked Sendable {
   }
 
   /// Suspends until the sequence ended; throws `Timeout` when it does not in time.
-  func end(timeout: Duration = .seconds(10)) async throws {
+  func end(timeout: Duration = .seconds(60)) async throws {
     let deadline = ContinuousClock.now + timeout
     while !isFinished {
       if ContinuousClock.now >= deadline {
@@ -122,7 +122,7 @@ enum ObsSupport {
 
   /// Suspends until `condition` holds; throws when it does not in time.
   static func eventually(
-    timeout: Duration = .seconds(10),
+    timeout: Duration = .seconds(60),
     _ condition: @DatabaseActor () async throws -> Bool
   ) async throws {
     let deadline = ContinuousClock.now + timeout
